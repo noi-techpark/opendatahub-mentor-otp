@@ -22,6 +22,10 @@
             remote: docker-compose.otp.yml
           - local: ../prometheus/prometheus.yml
             remote: prometheus.yml
+          - local: ../prometheus/web.yml
+            remote: prometheus-web.yml
+          - local: ../prometheus/password
+            remote: prometheus-password
           - local: ../../.env
             remote: .env
         docker_deployment_post_release_setup_hook: '{{ playbook_dir }}/pull-otp.yml'
