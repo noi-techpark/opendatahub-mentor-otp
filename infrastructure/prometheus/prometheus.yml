@@ -8,6 +8,10 @@ global:
 
 scrape_configs:
   - job_name: prometheus
+    # The web config (web.yml) puts every endpoint behind basic auth, this one included.
+    basic_auth:
+      username: prometheus
+      password_file: /etc/prometheus/password
     static_configs:
       - targets: ["localhost:9090"]
 
