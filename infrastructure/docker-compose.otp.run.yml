@@ -70,7 +70,34 @@ services:
       - ./prometheus-tls:/etc/prometheus/tls:ro
       - prometheus:/prometheus
 
+  # Where the graph build pushes its metrics (pipeline/scripts/metrics.sh,
+  # pipeline/scripts/metrics/PromSink.java). No published port: the build reaches it over
+  # otp-metrics, Prometheus over this project's network. The persistence file keeps the pushed
+  # groups across a restart.
+  pushgateway:
+    image: docker.io/prom/pushgateway:v1.11.0
+    restart: unless-stopped
+    command:
+      - --persistence.file=/pushgateway/pushgateway.db
+      - --persistence.interval=1m
+    volumes:
+      # The image's working directory, owned by nobody, the user it runs as. A fresh named volume
+      # takes the ownership of the path it is mounted on, and comes up root-owned and unwritable on
+      # a path the image lacks.
+      - pushgateway:/pushgateway
+    networks:
+      - default
+      - otp-metrics
+
+networks:
+  # Shared with the main project's otp-graph-build. External because the two projects come up in
+  # either order; the deploy's post-release hook creates it.
+  otp-metrics:
+    name: otp-metrics
+    external: true
+
 volumes:
+  pushgateway:
   prometheus:
   # Shared with the main project's otp-graph-build, which publishes into it.
   otp-graph:

@@ -5,3 +5,15 @@
   ansible.builtin.command:
     cmd: docker compose --project-name {{ project_name }}-otp --file docker-compose.otp.yml pull
     chdir: /var/docker/{{ project_name }}/releases/{{ release_name }}
+
+# Also before otp-graph-build starts, which joins this network and pushes to the gateway. The
+# gateway is started without --force-recreate: recreating it drops the pushes made since its last
+# persistence write.
+- name: Create the metrics network
+  ansible.builtin.shell:
+    cmd: docker network inspect otp-metrics >/dev/null 2>&1 || docker network create otp-metrics
+
+- name: Start the Pushgateway
+  ansible.builtin.command:
+    cmd: docker compose --project-name {{ project_name }}-otp --file docker-compose.otp.yml up --detach pushgateway
+    chdir: /var/docker/{{ project_name }}/releases/{{ release_name }}
