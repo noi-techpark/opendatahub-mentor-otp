@@ -43,6 +43,7 @@ public class AllTests {
         TestLineCodes.class,
         TestNormalizeItIds.class,
         TestPassthrough.class,
+        TestPromSink.class,
         TestResolveMentzLineVersions.class,
         TestRewriteStaSspIds.class,
         TestSanitizeStopAssignments.class,

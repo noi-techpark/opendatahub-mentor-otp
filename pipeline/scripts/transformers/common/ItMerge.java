@@ -37,6 +37,7 @@ import noi.netex.model.StopPlace;
 import noi.netex.model.VersionOfObjectRefStructure;
 import noi.netex.text.Mls;
 import toolkit.harness.CloneSupport;
+import toolkit.harness.StepReport;
 import toolkit.keycodec.NulKeyCodec;
 import toolkit.model.RecursiveAttributes;
 import toolkit.store.IdRow;
@@ -271,6 +272,9 @@ public class ItMerge {
             throws Exception {
         if (tags == null) tags = new ArrayList<>(Collections.nCopies(sources.size(), (String) null));
         if (tags.size() != sources.size()) throw new IllegalArgumentException("tags must match sources 1:1");
+        long t0 = System.nanoTime();
+        long mergedAway = 0;
+        long repointed = 0;
 
         List<StopPlace> stopBuf = new ArrayList<>();              // buffered StopPlaces (post-remap)
         List<PassengerStopAssignment> psaBuf = new ArrayList<>(); // buffered PSAs (post-remap)
@@ -476,6 +480,8 @@ public class ItMerge {
                 } else {
                     plan = ScheduledStopPoints.planStopplaceMerge(stopBuf, psaBuf);
                 }
+                mergedAway = plan.dropped().size();
+                repointed = plan.repointed().size();
                 if (consolidateStops) {
                     Log.info("[it-merge] stop consolidation: %d of %d StopPlaces merged away "
                             + "into %d survivors, %d assignments re-pointed",
@@ -514,6 +520,23 @@ public class ItMerge {
             tdb.resolveEmbeddings();
             Log.info("[it-merge] done: merged %d databases into %s", sources.size(), target);
             toolkit.codec.BindEvents.report("it-merge");
+            // Outside the harness, so it reports for itself what Harness.finish would.
+            if (tdb instanceof toolkit.store.AbstractLmdbStore lmdb) {
+                Map<String, Long> stored;
+                toolkit.store.ServiceDays days;
+                try (Txn rtx = tdb.roTxn()) {
+                    stored = lmdb.storedByClass(rtx);
+                    days = toolkit.store.ServiceDays.of(tdb, rtx);
+                }
+                long rss = Log.peakRssKb();
+                StepReport.publish(new StepReport("it-merge", target, Log.secs(t0),
+                        lmdb.addedByClass(), lmdb.rewrittenByClass(), lmdb.clonedByClass(), stored,
+                        days, Map.of(),
+                        Map.of("stopPlacesMergedAway", mergedAway,
+                                "assignmentsRepointed", repointed,
+                                "bindEvents", toolkit.codec.BindEvents.total()),
+                        rss < 0 ? -1 : rss * 1024, Runtime.getRuntime().maxMemory()));
+            }
         }
     }
 
