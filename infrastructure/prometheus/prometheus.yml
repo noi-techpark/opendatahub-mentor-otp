@@ -28,3 +28,9 @@ scrape_configs:
         type: A
         port: 8080
         refresh_interval: 15s
+
+  # The graph build's pushed groups. honor_labels keeps each group's own job and grouping labels.
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: ["pushgateway:9091"]
