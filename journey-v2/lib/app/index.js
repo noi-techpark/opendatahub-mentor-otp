@@ -30,7 +30,7 @@ import ViewerContainer from '@otp-react-redux/lib/components/viewers/viewer-cont
 // import ResponsiveWebapp from '@otp-react-redux/lib/components/app/responsive-webapp'
 import AppMenu from '@otp-react-redux/lib/components/app/app-menu'
 import DesktopNav from '@otp-react-redux/lib/components/app/desktop-nav'
-import BatchResultsScreen from '@otp-react-redux/lib/components/mobile/batch-results-screen'
+import BatchResultsScreen from './components/mobile/batch-results-screen'
 // Local copy of the vendor screen: it adds the Figma bottom panel chevron.
 import BatchSearchScreen from './components/mobile/batch-search-screen'
 import FormattedMode from '@otp-react-redux/lib/components/util/formatted-mode'
@@ -40,7 +40,7 @@ import { clearLocation } from '@otp-react-redux/lib/actions/form'
 import { setLocationToCurrent, setMapCenter } from '@otp-react-redux/lib/actions/map'
 import { findNearbyStops } from '@otp-react-redux/lib/actions/api'
 import createCallTakerReducer from '@otp-react-redux/lib/reducers/call-taker'
-import createOtpReducer from '@otp-react-redux/lib/reducers/create-otp-reducer'
+import createVendorOtpReducer from '@otp-react-redux/lib/reducers/create-otp-reducer'
 import createUserReducer from '@otp-react-redux/lib/reducers/create-user-reducer'
 import otpUtils from '@otp-react-redux/lib/util'
 
@@ -55,6 +55,24 @@ import ExampleComponent from './components/example'
 // TODO: Remove this when we fix the configs for calltaker.
 const MobileResultsScreen = BatchResultsScreen
 const MobileSearchScreen = BatchSearchScreen
+
+function createOtpReducer(config) {
+  const reduce = createVendorOtpReducer(config)
+  return (state, action) => {
+    if (
+      action.type === 'UPDATE_ITINERARY_FILTER' &&
+      state?.filter?.singleVehicleOnly !== undefined &&
+      action.payload?.singleVehicleOnly === undefined
+    ) {
+      return reduce(state, {
+        ...action,
+        payload: { ...action.payload, singleVehicleOnly: state.filter.singleVehicleOnly }
+      })
+    }
+    return reduce(state, action)
+  }
+}
+
 export {
   // form components
   DateTimeModal,
