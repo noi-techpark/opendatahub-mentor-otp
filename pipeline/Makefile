@@ -142,10 +142,16 @@ JOPTS_epip-db-to-db          = -Dtoolkit.epip.parallelJourneys=$(EPIP_JOURNEY_WO
 # under $(METRICS_DIR) and, with PUSHGATEWAY_URL set, pushes it. $(METRICS) does the same for what
 # only Make sees: stage wall time, file sizes, downloads. With no gateway the files are still
 # written. Neither can fail a build.
+#
+# METRICS_STAGE is set by $(call stage): make expands a target's whole recipe before running its
+# first line, so every drv in that recipe sees its own stage, under -j too. METRICS_SOURCE is set
+# the same way by $(call source_stage), the stages that load one source feed: only their stores
+# report a service-day span, since a merge's span is its feeds' widest and hides the one running out.
 PUSHGATEWAY_URL ?=
 METRICS_DIR := $(STATE_DIR)/metrics
-METRICS_JVM := -Dtoolkit.report.sinks=metrics.PromSink -Dnoi.metrics.dir=$(METRICS_DIR) \
-               -Dnoi.metrics.push=$(PUSHGATEWAY_URL)
+METRICS_JVM = -Dtoolkit.report.sinks=metrics.PromSink -Dnoi.metrics.dir=$(METRICS_DIR) \
+              -Dnoi.metrics.push=$(PUSHGATEWAY_URL) -Dnoi.metrics.stage=$(METRICS_STAGE) \
+              -Dnoi.metrics.serviceDays=$(if $(METRICS_SOURCE),on,off)
 METRICS := STATE_DIR=$(STATE_DIR) PUSHGATEWAY_URL=$(PUSHGATEWAY_URL) $(SCRIPTS)/metrics.sh
 
 # $(call drv,<stage name>,<pinning>) -- joins the heap pinning and the -D knobs to the driver path.
@@ -608,10 +614,13 @@ GRAPH         := $(OTP_DIR)/graph-$(OTP_SERIALIZATION_ID).obj
 # then lets the other jobs drain, so the log ends on whichever stage finished last and the `***`
 # line is somewhere above it.
 define stage
-@mkdir -p $(STATE_DIR)
+$(eval METRICS_STAGE := $(1))$(eval METRICS_SOURCE :=)@mkdir -p $(STATE_DIR)
 @echo "=== $$(date '+%F %T') [$(1)] $(2)"
 @date +%s > $(STATE_DIR)/.t.$(1)
 endef
+#
+# A stage that loads one source feed into its store.
+source_stage = $(call stage,$(1),$(2))$(eval METRICS_SOURCE := on)
 #
 # stage_done also reports the stage, with the size of its target when that is a file or a store.
 define stage_done
@@ -631,7 +640,7 @@ endef
 	download-flixbus \
 	rap-versions $(RAP_REFETCH) download-oap $(OAP_REFETCH) \
 	download-osm osm-extract download-parking verify-inputs repair-inputs \
-	clean clean-netex clean-feeds clean-osm clean-all
+	clean clean-netex clean-feeds clean-osm clean-all stages
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -662,6 +671,13 @@ help: ## Show this help
 
 print-%: ## Print a variable's value (make print-JAVA_CP)
 	@echo '$($*)'
+
+# The stage names, read off the `date +%s > .t.<stage>` line of $(call stage) in a dry run of every
+# recipe: -n -B expands each and runs none. The sed below depends on that line's form. A failed dry
+# run fails the target and prints nothing; `metrics.sh prune` prunes nothing on an empty list.
+stages: ## Every stage `make all` can run, one per line (the metrics prune keeps these)
+	@out=$$($(MAKE) --no-print-directory -n -B all) && \
+		printf '%s\n' "$$out" | sed -n 's|^date +%s > .*/\.t\.||p' | sort -u
 
 # ---- checks ------------------------------------------------------------------------------------
 # This repository has no CI, so these run when somebody runs them. Both compile against $(JAVA_CP),
@@ -902,7 +918,7 @@ refetch-rap-$(1)-$(2): | $$(INPUT_DIR) $$(STATE_DIR)
 	$$(call fetch_src,rap-$(1)-$(2)-dl,re-fetching RAP $(1)/$(2) (cciss asset $(3)),$$(call RAP_URL,$(3)),$$(INPUT_DIR)/it-rap-$(1)-$(2)-$(3).xml.gz,$$(call rap_validator,$(3)))
 
 $$(DATA_DIR)/it-rap-$(1)-$(2).lmdb: $$(INPUT_DIR)/it-rap-$(1)-$(2)-$(3).xml.gz | $$(DATA_DIR) $$(TOOLKIT_JAR)
-	$$(call stage,rap-$(1)-$(2),loading RAP $(1)/$(2) -> $$(notdir $$@))
+	$$(call source_stage,rap-$(1)-$(2),loading RAP $(1)/$(2) -> $$(notdir $$@))
 	rm -rf $$@ $$@.tmp $$@.raw.tmp $$@.ids.tmp
 	$$(call drv,netex-to-db,FEED) $$< $$@.raw.tmp
 	$$(call drv,normalize-it-ids,FEED) $$@.raw.tmp $$@.ids.tmp
@@ -941,7 +957,7 @@ refetch-oap-$(1): | $$(INPUT_DIR) $$(STATE_DIR)
 	$$(call fetch_src,oap-$(1)-dl,re-fetching OAP $(1) (cciss asset $(2)),$$(call RAP_URL,$(2)),$$(INPUT_DIR)/it-oap-$(1)-$(2).xml.gz,$$(call rap_validator,$(2)))
 
 $$(DATA_DIR)/it-oap-$(1).lmdb: $$(INPUT_DIR)/it-oap-$(1)-$(2).xml.gz $$(IT2_DB) | $$(DATA_DIR) $$(TOOLKIT_JAR)
-	$$(call stage,oap-$(1),loading OAP $(1) -> $$(notdir $$@))
+	$$(call source_stage,oap-$(1),loading OAP $(1) -> $$(notdir $$@))
 	rm -rf $$@ $$@.tmp $$@.raw.tmp $$@.seq.tmp $$@.lines.tmp $$@.ids.tmp $$@.align.tmp
 	$$(call drv,netex-to-db,FEED) $$< $$@.raw.tmp
 	$$(call drv,sort-italo-sequences,FEED) $$@.raw.tmp $$@.seq.tmp
@@ -980,7 +996,7 @@ $(FEEDSET_MARKER): | $(STATE_DIR)
 	touch $@
 
 $(IT_RAW): $(IT_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
-	$(call stage,trenitalia,loading $(notdir $(IT_SRC)) -> $(notdir $@))
+	$(call source_stage,trenitalia,loading $(notdir $(IT_SRC)) -> $(notdir $@))
 	rm -rf $@ $@.tmp && $(call drv,netex-to-db,FEED) $< $@.tmp && mv $@.tmp $@
 	$(call stage_done,trenitalia)
 
@@ -1013,7 +1029,7 @@ $(IT2_DB): $(IT_RAW) | $(TOOLKIT_JAR)
 # because EpipToDb phase C2 clears LevelRefs that do not resolve within their own Site. The CH chain
 # does not run it -- see there.
 $(STA_DB): $(STA_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
-	$(call stage,sta-db,loading $(notdir $<) -> $(notdir $@) (+ dedup + mentz + SSP rewrite + links))
+	$(call source_stage,sta-db,loading $(notdir $<) -> $(notdir $@) (+ dedup + mentz + SSP rewrite + links))
 	rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.ssp.tmp
 	$(call drv,netex-to-db,FEED) $< $@.raw.tmp
 	$(call drv,drop-foreign-journeys,FEED) $@.raw.tmp $@.drop.tmp
@@ -1043,7 +1059,7 @@ $(AT_DB): $(AT_ZIPS) | $(DATA_DIR) $(TOOLKIT_JAR)
 	cd $(AT_MERGED_ZIP).d && zip -q -1 -X -r $(AT_MERGED_ZIP).tmp .
 	rm -rf $(AT_MERGED_ZIP).d && mv $(AT_MERGED_ZIP).tmp $(AT_MERGED_ZIP)
 	$(call stage_done,at-merge)
-	$(call stage,at,loading $(notdir $(AT_MERGED_ZIP)) -> $(notdir $@) (+ dedup + mentz resolve + stop sanitize + stitch))
+	$(call source_stage,at,loading $(notdir $(AT_MERGED_ZIP)) -> $(notdir $@) (+ dedup + mentz resolve + stop sanitize + stitch))
 	rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.sane.tmp
 	$(call drv,obb-to-db,TIER1) $(AT_MERGED_ZIP) $@.raw.tmp
 	$(call drv,drop-foreign-journeys,TIER1) $@.raw.tmp $@.drop.tmp
@@ -1062,7 +1078,7 @@ $(AT_DB): $(AT_ZIPS) | $(DATA_DIR) $(TOOLKIT_JAR)
 # 46,482 embedded Quays, 0 of them without a coordinate, against 26,065 in at.lmdb (24.4%) and
 # 32,091 in it.lmdb (12.1%). Re-add it if a future export starts carrying them.
 $(CH_DB): $(CH_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
-	$(call stage,swiss,loading $(notdir $<) -> $(notdir $@) (+ drop republished journeys + line products + display texts))
+	$(call source_stage,swiss,loading $(notdir $<) -> $(notdir $@) (+ drop republished journeys + line products + display texts))
 	rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.prod.tmp
 	$(call drv,swiss-to-db,TIER1) $< $@.raw.tmp
 	$(call drv,drop-foreign-journeys,TIER1) $@.raw.tmp $@.drop.tmp
@@ -1082,7 +1098,7 @@ $(CH_DB): $(CH_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
 # mints an Authority per Operator and takes a copy of the name with it -- see the note on the
 # driver.
 $(FLIX_DB): $(FLIX_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
-	$(call stage,flixbus,loading $(notdir $<) -> $(notdir $@) (+ name unwrap))
+	$(call source_stage,flixbus,loading $(notdir $<) -> $(notdir $@) (+ name unwrap))
 	rm -rf $@ $@.tmp $@.raw.tmp
 	$(call drv,netex-to-db,FEED) $< $@.raw.tmp
 	$(call drv,flatten-wrapped-names,FEED) $@.raw.tmp $@.flat.tmp

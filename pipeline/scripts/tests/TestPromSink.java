@@ -35,7 +35,7 @@ public class TestPromSink {
     }
 
     public static void testTheLongTailFoldsIntoOther() {
-        String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES);
+        String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES, true);
         Check.that(body.contains("netex_store_objects{class=\"ServiceJourney\"} 120\n"), body);
         Check.that(body.contains("netex_store_objects{class=\"_other\"} 9\n"),
                 "Notice and Codespace sum into _other: " + body);
@@ -51,13 +51,19 @@ public class TestPromSink {
     }
 
     public static void testTheCalendarSpanIsReportedAsDays() {
-        String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES);
+        String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES, true);
         Check.that(body.contains("netex_store_service_first_day_seconds 1797206400\n"), body);
         Check.that(body.contains("netex_store_service_last_day_seconds 1828483200\n"), body);
     }
 
+    public static void testAStageThatLoadsNoSourceReportsNoCalendarSpan() {
+        String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES, false);
+        Check.that(!body.contains("netex_store_service_"), body);
+        Check.that(body.contains("netex_store_objects{class=\"ServiceJourney\"} 120\n"), "the rest stays: " + body);
+    }
+
     public static void testEachFamilyIsDeclaredOnce() {
-        String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES);
+        String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES, true);
         for (String family : new String[] {"netex_step_objects", "netex_store_objects", "netex_step_count"}) {
             int at = body.indexOf("# TYPE " + family + " ");
             Check.that(at >= 0 && body.indexOf("# TYPE " + family + " ", at + 1) < 0,
@@ -67,12 +73,13 @@ public class TestPromSink {
 
     public static void testTheBuildTmpSuffixIsNotPartOfTheStoreName() throws Exception {
         Path dir = Files.createTempDirectory("promsink");
-        new PromSink(dir, null, PromSink.DEFAULT_CLASSES).accept(report(Path.of("/w/data/rap-ith3.lmdb.tmp")));
-        Check.that(Files.exists(dir.resolve("rap-ith3.lmdb__netex-to-db.prom")),
+        new PromSink("rap-ith3", dir, null, PromSink.DEFAULT_CLASSES, true)
+                .accept(report(Path.of("/w/data/rap-ith3.lmdb.tmp")));
+        Check.that(Files.exists(dir.resolve("stage__rap-ith3__store__rap-ith3.lmdb__step__netex-to-db.prom")),
                 "named by the store it becomes: " + Files.list(dir).toList());
     }
 
-    public static void testAReportIsPutToItsStoreAndStepGroup() throws Exception {
+    public static void testAReportIsPutToItsStageStoreAndStepGroup() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         String[] seen = new String[3];
         server.createContext("/", ex -> {
@@ -85,12 +92,13 @@ public class TestPromSink {
         server.start();
         try {
             String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
-            new PromSink(null, url, Set.of("ServiceJourney")).accept(report(Path.of("at.lmdb")));
+            new PromSink("at", null, url, Set.of("ServiceJourney"), true).accept(report(Path.of("at.lmdb")));
         } finally {
             server.stop(0);
         }
         Check.equals("PUT", seen[0], "a PUT, so the group is replaced");
-        Check.equals("/metrics/job/netex_pipeline/store/at.lmdb/step/netex-to-db", seen[1], "the group path");
+        Check.equals("/metrics/job/netex_pipeline/stage/at/store/at.lmdb/step/netex-to-db", seen[1],
+                "the group path");
         Check.that(seen[2].contains("netex_step_duration_seconds 12.500\n"), seen[2]);
         Check.that(!seen[2].contains("store=") && !seen[2].contains("step="),
                 "the body carries no grouping label; the gateway refuses one that repeats them");
@@ -105,7 +113,7 @@ public class TestPromSink {
         server.start();
         boolean threw = false;
         try {
-            new PromSink(null, "http://127.0.0.1:" + server.getAddress().getPort(), Set.of())
+            new PromSink(null, null, "http://127.0.0.1:" + server.getAddress().getPort(), Set.of(), true)
                     .accept(report(null));
         } catch (IllegalStateException e) {
             threw = e.getMessage().contains("HTTP 400");
@@ -118,6 +126,6 @@ public class TestPromSink {
     public static void testLabelValuesAreEscaped() {
         StepReport r = new StepReport("a\"b\\c\nd", null, 1, Map.of(), Map.of(), Map.of(), Map.of(),
                 null, Map.of("p\"", 1.0), Map.of(), -1, 1);
-        Check.that(PromSink.render(r, Set.of()).contains("{phase=\"p\\\"\"}"), "quote escaped");
+        Check.that(PromSink.render(r, Set.of(), true).contains("{phase=\"p\\\"\"}"), "quote escaped");
     }
 }

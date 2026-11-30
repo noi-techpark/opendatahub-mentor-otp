@@ -115,6 +115,11 @@ OSM_UPDATE=$OSM_UPDATE REFRESH=$REFRESH bash /app/build-graph.sh 2>&1 | tee "$LO
 # Reported on failure too.
 STATE_DIR="$WORK/state" "$PIPELINE_DIR/scripts/metrics.sh" run "$status" $(($(date +%s) - t0)) \
   "$WORK/data" "$WORK/input" "$WORK/graph/netex-epip-merged.zip" "$WORK/graph/graph-$ID.obj"
+if stages=$(bash /app/build-graph.sh stages); then
+  STATE_DIR="$WORK/state" "$PIPELINE_DIR/scripts/metrics.sh" prune <<<"$stages"
+else
+  echo "metrics: the stage list failed; nothing pruned" >&2
+fi
 [ "$status" = 0 ] || exit "$status"
 
 # The polygon only now: until the region is re-cut, the next run has to see it as changed.
