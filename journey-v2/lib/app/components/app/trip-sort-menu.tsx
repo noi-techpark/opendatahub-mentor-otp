@@ -11,7 +11,9 @@ import {
   useInteractions,
   useRole
 } from '@floating-ui/react'
-import { Award, ChevronDown, ChevronUp } from '@styled-icons/fa-solid'
+import { ChevronDown, ChevronUp } from '@styled-icons/fa-solid'
+// "Fastest route" icon of the Figma design, replacing fa-solid Award.
+import { SearchSettings } from '../../icons/nav'
 import React, { useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useDispatch, useSelector } from 'react-redux'
@@ -60,7 +62,7 @@ export default function TripSortMenu() {
         ref={refs.setReference}
         {...getReferenceProps()}
       >
-        <Award size={16} aria-hidden="true" />
+        <SearchSettings aria-hidden="true" />
         {intl.formatMessage({ id: selected?.messageId ?? 'components.DesktopTrip.routeOrder' })}
         <Chevron size={16} aria-hidden="true" />
       </button>

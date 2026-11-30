@@ -13,7 +13,7 @@ import FormattedDuration from '@otp-react-redux/lib/components/util/formatted-du
 import AccessLegSteps from '@opentripplanner/itinerary-body/lib/AccessLegBody/access-leg-steps'
 import { combineQueryParams } from '@otp-react-redux/lib/util/api'
 
-import OpenMoveModeIcon from '../../icons/openmove-mode-icon'
+import TransportModeIcon from '../../icons/transport-mode-icon'
 
 const labels = {
   book: 'Book via app',
@@ -81,7 +81,7 @@ function LegItem({ leg, text, time, intl }) {
         {isTaxi ? (
           <Taxi aria-hidden="true" size={16} />
         ) : (
-          <OpenMoveModeIcon
+          <TransportModeIcon
             aria-hidden="true"
             height={16}
             mode={mode}

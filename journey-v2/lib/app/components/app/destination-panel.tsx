@@ -27,6 +27,7 @@ import * as uiActions from '@otp-react-redux/lib/actions/ui'
 import * as formActions from '@otp-react-redux/lib/actions/form'
 
 import NextFlightSuggestion from './next-flight-suggestion'
+import LocationFieldIcon from './location-field-icon'
 import TripFormControls from './trip-form-controls'
 import TripSearchLoading from './trip-search-loading'
 import TripSearchResults from './trip-search-results'
@@ -111,6 +112,7 @@ class DestinationPanel extends Component<Props> {
                     { mapAction }
                   )}
                   isRequired
+                  LocationIconComponent={LocationFieldIcon}
                   locationType="from"
                   selfValidate={planTripClicked || isPlanning}
                   showClearButton={!mobile}
@@ -121,6 +123,7 @@ class DestinationPanel extends Component<Props> {
                     { mapAction }
                   )}
                   isRequired
+                  LocationIconComponent={LocationFieldIcon}
                   locationType="to"
                   selfValidate={planTripClicked || isPlanning}
                   showClearButton={!mobile}

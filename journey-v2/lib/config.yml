@@ -720,6 +720,8 @@ language:
       modes:
         airplane: Airplane
     components:
+      SwitchButton:
+        defaultContent: Reverse
       TripDetail:
         book: "Book via app"
         close: "Back to options"
@@ -1522,7 +1524,7 @@ language:
         trips: Viaggi
         userMenu: Opzioni profilo
       SwitchButton:
-        defaultContent: Scambia
+        defaultContent: Inverti
         switchLocations: Scambia posizioni
       TermsOfUsePane:
         confirmDeletionPrompt: >
@@ -2735,7 +2737,7 @@ language:
         trips: Reisen
         userMenu: Profiloptionen
       SwitchButton:
-        defaultContent: Tauschen
+        defaultContent: Umkehren
         switchLocations: Standorte tauschen
       TermsOfUsePane:
         confirmDeletionPrompt: >

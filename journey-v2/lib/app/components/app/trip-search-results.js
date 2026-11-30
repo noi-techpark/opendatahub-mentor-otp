@@ -26,7 +26,7 @@ import {
   sortItineraries
 } from '@otp-react-redux/lib/util/state'
 
-import OpenMoveModeIcon from '../../icons/openmove-mode-icon'
+import TransportModeIcon from '../../icons/transport-mode-icon'
 import NextFlightSuggestion from './next-flight-suggestion'
 import TripDetail, { getTripOptionKey } from './trip-detail'
 
@@ -91,7 +91,7 @@ function ModeIcon({ mode }) {
   return mode === 'taxi' ? (
     <Taxi aria-hidden="true" size={20} />
   ) : (
-    <OpenMoveModeIcon aria-hidden="true" height={20} mode={mode} width={20} />
+    <TransportModeIcon aria-hidden="true" height={20} mode={mode} width={20} />
   )
 }
 

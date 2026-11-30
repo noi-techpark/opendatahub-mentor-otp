@@ -5,51 +5,52 @@
 import React from "react";
 import { Wheelchair } from '@styled-icons/fa-solid/Wheelchair'
 
+// Icons of the design guidelines (_guidelines.pdf, "Mezzi"). The design has a
+// single icon per mode, so the "_ride" variants use the same icon as the base
+// mode, transit uses the bus and gondola/cable car share the funicular icon
+// (FUNIVIA/FUNICOLARE in the guidelines).
 import {
-  Bicycle,
-  BicycleRide,
+  Airplane,
+  Bike,
   BikeSharing,
-  BikeSharingRide,
   Bus,
   Car,
-  CarSharing,
-  CarSharingRide,
-  Funicolar,
+  CarRental,
+  Ferry,
+  Funicular,
   ParkRide,
-  Micromobility,
-  MicromobilityRide,
-  Rail,
+  Scooter,
+  Subway,
+  Train,
+  Tram,
   Walk
-} from "./";
-import Ferry from './Ferry'
-import Tram from './Tram'
-import { Airplane, CableCar, Subway } from './popup'
+} from './modes'
 
-function OpenMoveModeIcon({ mode, ...props }) {
+function TransportModeIcon({ mode, ...props }) {
   if (!mode) return null;
   switch (mode.toLowerCase()) {
     case "bicycle":
-      return <Bicycle {...props} />
+      return <Bike {...props} />
     case "bicycle_ride":
-      return <BicycleRide {...props} />
-    case "bicycle_rent":      
+      return <Bike {...props} />
+    case "bicycle_rent":
       return <BikeSharing {...props} />;
-    case "bicycle_rent_ride":      
-      return <BikeSharingRide {...props} />;
+    case "bicycle_rent_ride":
+      return <BikeSharing {...props} />;
     case "car_rent":
-      return <CarSharing {...props} />;
+      return <CarRental {...props} />;
     case "car_rent_ride":
-      return <CarSharingRide {...props} />;
+      return <CarRental {...props} />;
     case "car_park_ride":
       return <ParkRide {...props} />;
     case "micromobility":
-      return <Micromobility {...props} />;
+      return <Scooter {...props} />;
     case "micromobility_ride":
-      return <MicromobilityRide {...props} />;
+      return <Scooter {...props} />;
     case "transit":
       return <Bus {...props} />;
     case "bus":
-      return <Bus {...props} />;      
+      return <Bus {...props} />;
     case "tram":
     case "streetcar":
       return <Tram {...props} />;
@@ -57,11 +58,11 @@ function OpenMoveModeIcon({ mode, ...props }) {
       return <Walk {...props} />;
     case "gondola":
     case "cable_car":
-      return <CableCar {...props} />;
+      return <Funicular {...props} />;
     case "funicular":
-      return <Funicolar {...props} />;
+      return <Funicular {...props} />;
     case "rail":
-      return <Rail {...props} />;
+      return <Train {...props} />;
     case "subway":
       return <Subway {...props} />;
     case "ferry":
@@ -73,7 +74,7 @@ function OpenMoveModeIcon({ mode, ...props }) {
     case "car":
       return <Car {...props} />;
     case "car_rental":
-      return <CarSharing {...props} />;
+      return <CarRental {...props} />;
     case "park_ride":
       return <ParkRide {...props} />;
     default:
@@ -81,4 +82,4 @@ function OpenMoveModeIcon({ mode, ...props }) {
   }
 }
 
-export default OpenMoveModeIcon;
+export default TransportModeIcon;

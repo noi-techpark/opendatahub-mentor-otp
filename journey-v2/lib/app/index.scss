@@ -791,7 +791,7 @@ $mobile-welcome-panel-height: 164px;
   }
 
   .mobile-trip-form .trip-form-controls .metro-mode-selector {
-    grid-auto-columns: 44px;
+    grid-auto-columns: 64px;
     grid-auto-flow: column;
     grid-template-rows: auto auto;
     grid-template-columns: none;
@@ -1143,8 +1143,11 @@ $mobile-welcome-panel-height: 164px;
     font-weight: 600;
   }
 
-  .switch-button .hidden {
-    display: inline !important;
+  // The switch button is our own one (trip-form-controls.tsx) with the label
+  // as plain text. A bit of breathing room before the right border: the 8px
+  // padding alone looks cramped after "Reverse".
+  .switch-button {
+    padding-right: 12px;
   }
 
   .trip-form-control:disabled {
@@ -1196,8 +1199,10 @@ $mobile-welcome-panel-height: 164px;
   .metro-mode-selector {
     display: grid;
     grid-row: 3;
-    grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-    gap: 4px;
+    // 64px wide boxes 8px apart: the guidelines ("Mezzi") use 44px, widened so
+    // the Italian/German labels do not break inside a word.
+    grid-template-columns: repeat(auto-fill, 64px);
+    gap: 8px;
     margin: 16px 0;
   }
 
@@ -1212,23 +1217,34 @@ $mobile-welcome-panel-height: 164px;
     font-weight: 600;
   }
 
+  // Box of _guidelines.pdf ("Mezzi"): 44px high (64px wide, see above), 4px radius, the icon in a
+  // 28px frame from the top and the 8px semibold label right under it. The
+  // height can still grow for the long Italian/German labels (2-3 lines).
   .metro-mode-selector > span > label {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    width: 100%;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 1px;
+    width: 64px;
     min-height: 44px;
-    padding: 4px 2px;
-    border: 1px solid #e1e2e4;
+    // same height for every box of a row when one label wraps
+    height: 100%;
+    margin: 0;
+    padding: 2px 1px 3px;
+    border: 1px solid #e3e4e7;
     border-radius: 4px;
+    background: #fff;
     color: #000;
     text-align: center;
     aspect-ratio: auto;
 
     > svg {
-      width: 20px;
-      height: 20px;
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      // otp-ui gives the icon an 8px 6px margin, the design has none
+      margin: 0;
       color: currentColor;
     }
 
@@ -1237,6 +1253,7 @@ $mobile-welcome-panel-height: 164px;
       width: auto;
       height: auto;
       font-size: 8px;
+      font-weight: 600;
       line-height: 1;
       overflow-wrap: anywhere;
       text-transform: uppercase;
@@ -1244,9 +1261,9 @@ $mobile-welcome-panel-height: 164px;
   }
 
   .metro-mode-selector > span > input:checked + label {
-    border-color: #4e702d;
-    background: #ebf0e8;
-    color: #4e702d;
+    border-color: #50742f;
+    background: #edf1ea;
+    color: #50742f;
 
     > svg {
       color: inherit;

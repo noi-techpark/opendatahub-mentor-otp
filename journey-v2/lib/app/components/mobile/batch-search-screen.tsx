@@ -9,6 +9,7 @@ import LocationField from '@otp-react-redux/lib/components/form/connected-locati
 import MobileContainer from '@otp-react-redux/lib/components/mobile/container'
 
 import { ChevronDoubleDown, ChevronDoubleUp } from '../../icons/nav'
+import LocationFieldIcon from '../app/location-field-icon'
 import TripFormControls from '../app/trip-form-controls'
 import DefaultMap from '../map/default-map'
 import MobileNavigationBar from './navigation-bar'
@@ -96,6 +97,7 @@ class BatchSearchScreen extends Component<Props> {
                 id: 'components.LocationSearch.setOrigin'
               })}
               isRequired
+              LocationIconComponent={LocationFieldIcon}
               locationType="from"
               selfValidate={planTripClicked}
               showClearButton={false}
@@ -105,6 +107,7 @@ class BatchSearchScreen extends Component<Props> {
                 id: 'components.LocationSearch.setDestination'
               })}
               isRequired
+              LocationIconComponent={LocationFieldIcon}
               locationType="to"
               selfValidate={planTripClicked}
               showClearButton={false}

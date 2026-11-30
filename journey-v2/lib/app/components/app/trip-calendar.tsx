@@ -11,7 +11,9 @@ import {
   useInteractions,
   useRole
 } from '@floating-ui/react'
-import { CalendarAlt, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@styled-icons/fa-solid'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@styled-icons/fa-solid'
+// Calendar icon of the Figma design, replacing fa-solid CalendarAlt.
+import { Calendar } from '../../icons/nav'
 import { addDays, addMonths, format, getDay, getDaysInMonth, isValid, parseISO, startOfMonth } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
 import React, { useState } from 'react'
@@ -121,7 +123,7 @@ export default function TripCalendar() {
         ref={refs.setReference}
         {...getReferenceProps()}
       >
-        <CalendarAlt size={18} aria-hidden="true" />
+        <Calendar aria-hidden="true" />
         {summaryDate}, {selectedTime}
       </button>
       {draft && calendarStart && (
