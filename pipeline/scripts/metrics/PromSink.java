@@ -4,13 +4,18 @@ package metrics;
 // Pushgateway. Registered by -Dtoolkit.report.sinks=metrics.PromSink, which the source launcher
 // resolves to this file on demand.
 //
-//   -Dnoi.metrics.dir=D      write D/<store>__<step>.prom
-//   -Dnoi.metrics.push=URL   PUT to URL/metrics/job/netex_pipeline/store/<store>/step/<step>; the
-//                            PUSHGATEWAY_URL environment variable when the property is unset
+//   -Dnoi.metrics.stage=S    the Make stage running the driver, set by the Makefile's drv
+//   -Dnoi.metrics.dir=D      write D/stage__<stage>__store__<store>__step__<step>.prom
+//   -Dnoi.metrics.push=URL   PUT to URL/metrics/job/netex_pipeline/<group>; the PUSHGATEWAY_URL
+//                            environment variable when the property is unset
 //   -Dnoi.metrics.classes=…  the classes reported by name; the rest sum into class="_other"
+//   -Dnoi.metrics.serviceDays=on|off  report the store's service-day span; the Makefile turns it
+//                            on only for the stages that load a source feed (default on)
 //
-// The group is (store, step) because a step tag alone repeats: every RAP feed loads as netex-to-db.
-// A PUT replaces the group, so a re-run's series replace the last run's instead of mixing with them.
+// The group is stage/<stage>/store/<store>/step/<step>, since a step tag alone repeats: every RAP
+// feed loads as netex-to-db. A PUT replaces the group, so a re-run's series replace the last run's.
+// `metrics.sh prune` drops a group by its stage: a stage the Makefile no longer has, or a step its
+// stage's latest run did not push again.
 //
 // The classes named are those whose count falling, or falling out of step with its neighbour
 // (PassengerStopAssignment against ScheduledStopPoint, DayTypeAssignment against ServiceJourney),
@@ -44,19 +49,24 @@ public final class PromSink implements StepReport.Sink {
             "DayType", "DayTypeAssignment", "UicOperatingPeriod",
             "Operator", "Authority");
 
+    private final String stage;
     private final Path dir;
     private final String pushUrl;
     private final Set<String> classes;
+    private final boolean serviceDays;
 
     public PromSink() {
-        this(dirProperty(), System.getProperty("noi.metrics.push", System.getenv("PUSHGATEWAY_URL")),
-                classesProperty());
+        this(System.getProperty("noi.metrics.stage"), dirProperty(),
+                System.getProperty("noi.metrics.push", System.getenv("PUSHGATEWAY_URL")), classesProperty(),
+                !"off".equals(System.getProperty("noi.metrics.serviceDays")));
     }
 
-    public PromSink(Path dir, String pushUrl, Set<String> classes) {
+    public PromSink(String stage, Path dir, String pushUrl, Set<String> classes, boolean serviceDays) {
+        this.stage = stage == null || stage.isBlank() ? "none" : stage;
         this.dir = dir;
         this.pushUrl = pushUrl == null || pushUrl.isBlank() ? null : pushUrl.replaceAll("/+$", "");
         this.classes = classes;
+        this.serviceDays = serviceDays;
     }
 
     private static Path dirProperty() {
@@ -72,16 +82,16 @@ public final class PromSink implements StepReport.Sink {
 
     @Override
     public void accept(StepReport r) throws Exception {
-        String body = render(r, classes);
-        String store = storeName(r.store());
+        String body = render(r, classes, serviceDays);
+        String group = group(stage, storeName(r.store()), r.tag());
         if (dir != null) {
             Files.createDirectories(dir);
-            Path f = dir.resolve(store + "__" + r.tag() + ".prom");
+            Path f = dir.resolve(fileName(group));
             Path tmp = dir.resolve(f.getFileName() + ".tmp");
             Files.writeString(tmp, body);
             Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         }
-        if (pushUrl != null) push(pushUrl + groupPath(store, r.tag()), body);
+        if (pushUrl != null) push(pushUrl + "/metrics/job/" + JOB + "/" + enc(group), body);
     }
 
     /// The store directory's name, less the `.tmp` a recipe builds into before renaming.
@@ -91,12 +101,25 @@ public final class PromSink implements StepReport.Sink {
         return n.endsWith(".tmp") ? n.substring(0, n.length() - 4) : n;
     }
 
-    static String groupPath(String store, String step) {
-        return "/metrics/job/" + JOB + "/store/" + enc(store) + "/step/" + enc(step);
+    /// The grouping labels as the gateway's path takes them.
+    static String group(String stage, String store, String step) {
+        return "stage/" + stage + "/store/" + store + "/step/" + step;
     }
 
-    private static String enc(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
+    /// The group's file in the metrics directory, each `/` a `__`: metrics.sh names its own files
+    /// the same way, and its prune maps a file back to its group by that rule.
+    static String fileName(String group) {
+        return group.replace("/", "__") + ".prom";
+    }
+
+    /// Each segment of a group path encoded, the separators kept.
+    private static String enc(String group) {
+        StringBuilder sb = new StringBuilder();
+        for (String seg : group.split("/")) {
+            if (!sb.isEmpty()) sb.append('/');
+            sb.append(URLEncoder.encode(seg, StandardCharsets.UTF_8).replace("+", "%20"));
+        }
+        return sb.toString();
     }
 
     private static void push(String url, String body) throws Exception {
@@ -115,7 +138,7 @@ public final class PromSink implements StepReport.Sink {
 
     /// The exposition body, without the grouping labels: the Pushgateway adds those, and refuses a
     /// body that repeats them.
-    public static String render(StepReport r, Set<String> classes) {
+    public static String render(StepReport r, Set<String> classes, boolean serviceDays) {
         StringBuilder sb = new StringBuilder();
         gauge(sb, "netex_step_duration_seconds", "wall time of the toolkit stage");
         line(sb, "netex_step_duration_seconds", Map.of(), r.seconds());
@@ -141,7 +164,7 @@ public final class PromSink implements StepReport.Sink {
             gauge(sb, "netex_store_objects", "rows the store holds after the stage, by class");
             stored.forEach((c, n) -> line(sb, "netex_store_objects", Map.of("class", c), n));
         }
-        if (r.serviceDays() != null) {
+        if (serviceDays && r.serviceDays() != null) {
             day(sb, "netex_store_service_first_day_seconds",
                     "the first day the store's calendar runs", r.serviceDays().first());
             day(sb, "netex_store_service_last_day_seconds",
