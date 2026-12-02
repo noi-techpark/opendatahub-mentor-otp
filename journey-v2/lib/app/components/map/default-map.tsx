@@ -39,6 +39,7 @@ import OTPVectorLayer from './custom-otp-layers';
 
 import ElevationPointMarker from '@otp-react-redux/lib/components/map/elevation-point-marker'
 import EndpointsOverlay from '@otp-react-redux/lib/components/map/connected-endpoints-overlay'
+import EndpointMarkerIcon from './endpoint-marker-icon'
 import TaxiLayer from './taxi-layer'
 import { JourneyPreferencesContext } from '../../context/journey-preferences-context'
 import ChargerOverlay from './charger-layer'
@@ -347,7 +348,8 @@ class DefaultMap extends Component {
           <ItinSummaryOverlay />
           <RoutePreviewOverlay />
           {/* The default overlays */}
-          <EndpointsOverlay />
+          {/* Design pin for the destination instead of otp-ui's red one. */}
+          <EndpointsOverlay MapMarkerIcon={EndpointMarkerIcon} />
           <RouteViewerOverlay />
           <TransitVehicleOverlay ModeIcon={ModeIcon} />
           <TransitiveOverlay

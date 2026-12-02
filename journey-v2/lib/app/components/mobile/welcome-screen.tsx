@@ -13,6 +13,7 @@ import LocationField from '@otp-react-redux/lib/components/form/connected-locati
 import MobileContainer from '@otp-react-redux/lib/components/mobile/container'
 
 import { ChevronDoubleUp } from '../../icons/nav'
+import LocationFieldIcon from '../app/location-field-icon'
 import DefaultMap from '../map/default-map'
 import MobileNavigationBar from './navigation-bar'
 
@@ -55,10 +56,12 @@ const MobileWelcomeScreen = ({ setMobileScreen }: Props) => {
           >
             <ChevronDoubleUp aria-hidden />
           </button>
+          {/* Same destination icon as the trip form, not the otp-ui red pin. */}
           <LocationField
             inputPlaceholder={intl.formatMessage({
               id: 'components.WelcomeScreen.prompt'
             })}
+            LocationIconComponent={LocationFieldIcon}
             locationType="to"
             onTextInputClick={toFieldClicked}
             showClearButton={false}

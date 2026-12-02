@@ -7,6 +7,7 @@ import Calendar from './Calendar'
 import CompassNorthwest from './CompassNorthwest'
 import ChevronDoubleUp from './ChevronDoubleUp'
 import ChevronDoubleDown from './ChevronDoubleDown'
+import Edit from './Edit'
 import LocationFrom from './LocationFrom'
 import LocationTo from './LocationTo'
 import SearchSettings from './SearchSettings'
@@ -18,6 +19,7 @@ export {
   CompassNorthwest,
   ChevronDoubleUp,
   ChevronDoubleDown,
+  Edit,
   LocationFrom,
   LocationTo,
   SearchSettings

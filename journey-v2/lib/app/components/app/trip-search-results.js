@@ -26,6 +26,7 @@ import {
   sortItineraries
 } from '@otp-react-redux/lib/util/state'
 
+import { Edit } from '../../icons/nav'
 import TransportModeIcon from '../../icons/transport-mode-icon'
 import NextFlightSuggestion from './next-flight-suggestion'
 import TripDetail, { getTripOptionKey } from './trip-detail'
@@ -229,7 +230,8 @@ export default function TripSearchResults({ mobile = false }) {
         <div>
           <div className="trip-results-route">{route}</div>
           <button className="trip-results-edit" onClick={edit} type="button">
-            {schedule} <span aria-hidden="true">✎</span>
+            {/* Pencil with underline from the design (was the ✎ character). */}
+            {schedule} <Edit aria-hidden="true" />
             <span className="sr-only"> {text('edit')}</span>
           </button>
         </div>
@@ -351,7 +353,17 @@ export default function TripSearchResults({ mobile = false }) {
         })}
       </ul>
       <div className="trip-results-footer">
-        <button disabled type="button">
+        {/* Opens the detail of the highlighted option, as its "Detailed view"
+            link does. Disabled only when no option is shown (e.g. every
+            option filtered out). */}
+        <button
+          disabled={selectedIndex === undefined}
+          onClick={() => {
+            select(selectedIndex)
+            setDetailedIndex(selectedIndex)
+          }}
+          type="button"
+        >
           {text('verify')}
         </button>
       </div>

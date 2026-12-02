@@ -1058,8 +1058,11 @@ $mobile-welcome-panel-height: 164px;
     overflow-y: auto;
   }
 
-  .desktop-app-menu {
-    position: static;
+  /* The burger is over the map's top right corner, so the layers button
+     goes under it: 44px burger + 16px from the top + a 7px gap, 16px from
+     the right, like the mobile layout. */
+  .maplibregl-map aside.filter-group {
+    margin: 67px 16px 0 0;
   }
 
   .view-switcher {
@@ -1563,11 +1566,22 @@ $mobile-welcome-panel-height: 164px;
   }
 }
 
+/* Desktop burger at the top right of the map, over the layers button. Fixed
+   to the viewport: the map is the last grid column, so its right edge is the
+   viewport's. */
 .desktop-app-menu {
   position: fixed;
   top: 16px;
-  left: 16px;
+  right: 16px;
   z-index: 20;
+
+  /* The 44px wide container made "Skip navigation" wrap on several lines and
+     stick out under the top edge: keep it on one line, anchored to the right
+     edge so it opens towards the map when focused. */
+  .skip-nav-button {
+    right: 16px;
+    white-space: nowrap;
+  }
 
   .app-menu-icon {
     position: static;
@@ -2039,6 +2053,12 @@ button.step {
 
 .trip-results-edit {
   text-align: left;
+
+  /* The design's pencil sits on the text's bottom line, with its underline
+     level with the descenders. */
+  svg {
+    vertical-align: text-bottom;
+  }
 }
 
 .trip-results-modes {

@@ -262,6 +262,34 @@ module.exports = {
             )
           }
         ),
+        // Same for its location search screen ("Imposta destinazione"): our
+        // copy gives the field the trip form's icons instead of the red pin.
+        new webpack.NormalModuleReplacementPlugin(
+          /^\.\/location-search$/,
+          (resource) => {
+            if (!resource.context.includes('otp-react-redux') ||
+                !resource.context.endsWith(path.join('components', 'mobile'))) return
+            resource.request = path.resolve(
+              __dirname,
+              'lib/app/components/mobile/location-search'
+            )
+          }
+        ),
+        // The vendor MobileMain imports its own NearbyView directly, so mobile
+        // showed the vendor stop cards (FontAwesome calendar, otp-ui red pin)
+        // while desktop uses ours. Point it at the app's NoiNearbyView, which
+        // takes the same `mobile` prop.
+        new webpack.NormalModuleReplacementPlugin(
+          /^\.\.\/viewers\/nearby\/nearby-view$/,
+          (resource) => {
+            if (!resource.context.includes('otp-react-redux') ||
+                !resource.context.endsWith(path.join('components', 'mobile'))) return
+            resource.request = path.resolve(
+              __dirname,
+              'lib/app/components/viewers/nearby/noi-nearby-view'
+            )
+          }
+        ),
         // Route the vendor imports of actions/apiV2 to our module, which moves
         // single calls from OTP GraphQL to OJP. Only the relative requests made
         // inside the vendor code match: our module imports the original through

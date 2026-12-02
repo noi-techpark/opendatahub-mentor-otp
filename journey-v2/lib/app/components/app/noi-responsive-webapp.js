@@ -236,11 +236,14 @@ class NoiResponsiveWebapp extends Component {
         <div className="otp desktop-planner">
           <PopupWrapper content={popupContent} hideModal={this._hidePopup} />
           <PlanningObserver />
+          {/* The burger sits over the map's top right corner (see
+              .desktop-app-menu), but stays first in the DOM so its "skip
+              navigation" button is still the first thing keyboard users reach. */}
+          <div className="desktop-app-menu">
+            <AppMenu />
+          </div>
           <div className="desktop-planner__sidebar">
             <header className="desktop-planner__header">
-              <div className="desktop-app-menu">
-                <AppMenu />
-              </div>
               <img src={logo} width="161" height="42" alt="Journey Planner - Open Data Hub" />
             </header>
             <ViewSwitcher />
