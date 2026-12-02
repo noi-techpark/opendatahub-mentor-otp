@@ -12,6 +12,10 @@ scrape_configs:
     basic_auth:
       username: prometheus
       password_file: /etc/prometheus/password
+    # Served over TLS with the self signed certificate (valid for localhost), which is trusted as its own CA.
+    scheme: https
+    tls_config:
+      ca_file: /etc/prometheus/tls/tls.crt
     static_configs:
       - targets: ["localhost:9090"]
 
