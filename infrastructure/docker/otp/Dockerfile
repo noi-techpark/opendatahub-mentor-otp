@@ -1,5 +1,5 @@
 # run-build.sh rebuilds the graphs when the label changes.
-ARG BASE_IMAGE=lehrenfried/opentripplanner:ojp-improvements-v4
+ARG BASE_IMAGE=opentripplanner/opentripplanner:2.11.0_2026-12-02T08-41
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 LABEL org.opentripplanner.base=${BASE_IMAGE}
