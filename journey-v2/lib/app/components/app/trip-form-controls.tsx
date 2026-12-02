@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { Plus } from '@styled-icons/fa-solid'
 import { FormattedMessage, useIntl } from 'react-intl'
 import React from 'react'

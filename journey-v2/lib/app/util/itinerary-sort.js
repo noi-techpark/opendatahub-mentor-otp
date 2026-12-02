@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 export * from '@otp-react-redux/lib/util/state'
 
 import { sortOptions as vendorSortOptions } from '@otp-react-redux/lib/components/util/sortOptions'
