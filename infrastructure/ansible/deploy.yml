@@ -41,12 +41,16 @@
     # for the compose file to mount.
     - name: Create Prometheus TLS certificate
       ansible.builtin.shell:
+        chdir: /var/docker/{{ project_name }}/current
         cmd: |
-          docker run --rm -v /var/docker/{{ project_name }}/shared:/shared --entrypoint sh docker.io/alpine/openssl:3.5.4 -ec '
+          # The server's hostname for this environment, from the release's .env.
+          HOSTNAME_PROMETHEUS=$(sed -n 's/^PROMETHEUS_HOSTNAME=//p' .env | tr -d '"')
+          : "${HOSTNAME_PROMETHEUS:?PROMETHEUS_HOSTNAME missing from .env}"
+          docker run --rm -e HOSTNAME_PROMETHEUS -v /var/docker/{{ project_name }}/shared:/shared --entrypoint sh docker.io/alpine/openssl:3.5.4 -ec '
             mkdir -p /shared/prometheus-tls && cd /shared/prometheus-tls
             if [ ! -s tls.crt ] || [ ! -s tls.key ]; then
-              openssl req -x509 -newkey rsa:4096 -nodes -days 36500 -keyout tls.key -out tls.crt -subj /CN=prometheus \
-                -addext subjectAltName=DNS:localhost,DNS:prometheus,IP:127.0.0.1
+              openssl req -x509 -newkey rsa:4096 -nodes -days 36500 -keyout tls.key -out tls.crt -subj "/CN=$HOSTNAME_PROMETHEUS" \
+                -addext "subjectAltName=DNS:$HOSTNAME_PROMETHEUS,DNS:localhost,DNS:prometheus,IP:127.0.0.1"
             fi
             chown -R 65534:65534 . && chmod 600 tls.key'
           ln -sfn /var/docker/{{ project_name }}/shared/prometheus-tls /var/docker/{{ project_name }}/current/prometheus-tls
