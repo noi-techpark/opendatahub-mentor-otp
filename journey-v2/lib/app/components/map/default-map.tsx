@@ -39,7 +39,9 @@ import OTPVectorLayer from './custom-otp-layers';
 
 import ElevationPointMarker from '@otp-react-redux/lib/components/map/elevation-point-marker'
 import EndpointsOverlay from '@otp-react-redux/lib/components/map/connected-endpoints-overlay'
+import EndpointMarkerIcon from './endpoint-marker-icon'
 import TaxiLayer from './taxi-layer'
+import { JourneyPreferencesContext } from '../../context/journey-preferences-context'
 import ChargerOverlay from './charger-layer'
 import GeoJsonLayer from '@otp-react-redux/lib/components/map/connected-geojson-layer'
 import ItinSummaryOverlay from '@otp-react-redux/lib/components/map/itinerary-summary-overlay'
@@ -346,7 +348,8 @@ class DefaultMap extends Component {
           <ItinSummaryOverlay />
           <RoutePreviewOverlay />
           {/* The default overlays */}
-          <EndpointsOverlay />
+          {/* Design pin for the destination instead of otp-ui's red one. */}
+          <EndpointsOverlay MapMarkerIcon={EndpointMarkerIcon} />
           <RouteViewerOverlay />
           <TransitVehicleOverlay ModeIcon={ModeIcon} />
           <TransitiveOverlay
@@ -379,7 +382,11 @@ class DefaultMap extends Component {
             switch (overlayConfig.type) {
               case 'taxi_noi':
                 return (
-                  <TaxiLayer {...namedLayerProps} url={overlayConfig.url} />
+                  <JourneyPreferencesContext.Consumer key={k}>
+                    {({ onDemandServices }) => onDemandServices && overlayConfig.url && (
+                      <TaxiLayer visible url={overlayConfig.url} />
+                    )}
+                  </JourneyPreferencesContext.Consumer>
                 )
               case 'charger':
                 return (

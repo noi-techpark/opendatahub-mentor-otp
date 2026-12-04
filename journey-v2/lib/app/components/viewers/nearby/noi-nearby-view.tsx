@@ -29,7 +29,8 @@ import {
 } from '@otp-react-redux/lib/components/viewers/nearby/styled'
 import NoiFromToPicker from './noi-from-to-picker'
 import RentalStation from '@otp-react-redux/lib/components/viewers/nearby/rental-station'
-import Stop from '@otp-react-redux/lib/components/viewers/nearby/stop'
+// Own copy of the vendor Stop card, for the design's "View schedule" calendar.
+import Stop from './noi-stop'
 import Vehicle from '@otp-react-redux/lib/components/viewers/nearby/vehicle-rent'
 import VehicleParking from '@otp-react-redux/lib/components/viewers/nearby/vehicle-parking'
 

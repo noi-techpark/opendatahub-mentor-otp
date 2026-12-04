@@ -5,7 +5,6 @@
 // TODO: Remove this eslint exception when implementing TypeScript.
 /* eslint-disable react/prop-types */
 import { Auth0Provider } from '@auth0/auth0-react'
-import { Col, Grid, Row } from 'react-bootstrap'
 import { connect } from 'react-redux'
 import { ConnectedRouter } from 'connected-react-router'
 import { createHashHistory } from 'history'
@@ -21,7 +20,7 @@ import isEqual from 'lodash.isequal'
 import PropTypes from 'prop-types'
 import qs from 'qs'
 import React, { Component } from 'react'
-import { PlanningProvider, PlanningContext } from '../../context/planning-context'
+import { PlanningProvider } from '../../context/planning-context'
 
 import * as authActions from '@otp-react-redux/lib/actions/auth'
 import * as callTakerActions from '@otp-react-redux/lib/actions/call-taker'
@@ -42,17 +41,25 @@ import webAppRoutes from '@otp-react-redux/lib/util/webapp-routes'
 import withLoggedInUserSupport from '@otp-react-redux/lib/components/user/with-logged-in-user-support'
 import withMap from '@otp-react-redux/lib/components/map/with-map'
 
-import DesktopNav from '@otp-react-redux/lib/components/app/desktop-nav'
 import PopupWrapper from '@otp-react-redux/lib/components/app/popup'
 import SessionTimeout from '@otp-react-redux/lib/components/app/session-timeout'
 
-import LocationField from '@otp-react-redux/lib/components/form/connected-location-field'
 import PlanningObserver from './planning-observer'
-import { MainPanelContent } from '@otp-react-redux/lib/actions/ui-constants'
+import { TripResultsMapSummary } from './trip-search-results'
+import ViewSwitcher from './view-switcher'
+import {
+  MainPanelContent,
+  MobileScreens
+} from '@otp-react-redux/lib/actions/ui-constants'
+import OnboardingFlow from '../onboarding/OnboardingFlow'
+import AppMenu from './app-menu'
+import logo from '../../../../branding/opendatahub/map-logo.svg'
 
 const { isMobile } = coreUtils.ui
 
 const routes = [...webAppRoutes, ...printRoutes]
+const onboardingCompletedKey = 'onboardingCompleted'
+const onboardingLocationAllowedKey = 'onboardingLocationAllowed'
 
 class NoiResponsiveWebapp extends Component {
   static propTypes = {
@@ -149,7 +156,6 @@ class NoiResponsiveWebapp extends Component {
 
   componentDidMount() {
     const {
-      getCurrentPosition,
       handleBackButtonPress,
       initializeModules,
       intl,
@@ -176,11 +182,12 @@ class NoiResponsiveWebapp extends Component {
       }
     }
 
-    if (isMobile()) {
-      // Test location availability on load
-      getCurrentPosition(intl)
-      // Also, watch for changes in position on mobile
-      navigator.geolocation.watchPosition(
+    if (
+      isMobile() &&
+      navigator.geolocation &&
+      window.localStorage.getItem(onboardingLocationAllowedKey) === 'true'
+    ) {
+      this.locationWatch = navigator.geolocation.watchPosition(
         // On success
         (position) => {
           // This object cloning is required to be allowed to read the position info twice
@@ -212,6 +219,7 @@ class NoiResponsiveWebapp extends Component {
   componentWillUnmount() {
     // Remove on back button press listener.
     window.removeEventListener('popstate', this.props.handleBackButtonPress)
+    if (this.locationWatch != null) navigator.geolocation.clearWatch(this.locationWatch)
   }
 
   _hidePopup = () => {
@@ -220,90 +228,54 @@ class NoiResponsiveWebapp extends Component {
   }
 
   renderDesktopView = () => {
-    const { sessionTimeoutSeconds } = this.props
+    const { isViewingStop, mainPanelContent, popupContent, sessionTimeoutSeconds } = this.props
     const { MainControls, MainPanel, MapWindows } = this.context
-    const { popupContent, query, mainPanelContent, isViewingStop } = this.props
-    const isWelcomeScreen =
-      !isViewingStop && !query.from && !query.to && !mainPanelContent
 
-    // If it's the welcome screen, show the full-screen map with an overlaid input.
-    // Always render the to-location input overlay, toggle visibility only.
-    const welcomeOverlay = (
-      <PlanningContext.Consumer>
-        {({ isPlanning }) => (
-          <div
-            style={{
-              backgroundColor: 'white',
-              border: '1px white solid',
-              borderRadius: '10px',
-              left: '50px',
-              padding: '20px',
-              position: 'absolute',
-              top: '50px',
-              width: '400px',
-              zIndex: 19,
-              display: !isPlanning ? 'block' : 'none'
-            }}
-          >
-            <LocationField locationType="to" />
-          </div>
-        )}
-      </PlanningContext.Consumer>
-    )
-
-    if (isWelcomeScreen) {
-      return (
-        <PlanningProvider>
-          <div className="otp">
-            <DesktopNav />
-            <PopupWrapper content={popupContent} hideModal={this._hidePopup} />
-            <PlanningObserver />
-            <Grid>
-              <Row className="main-row">
-                {MainControls && <MainControls />}
-              <Col key="map" className="map-container" md={12} sm={6}>
-                {welcomeOverlay}
-                {MapWindows && <MapWindows />}
-                <Map />
-              </Col>
-            </Row>
-          </Grid>
-          {sessionTimeoutSeconds && <SessionTimeout />}
-        </div>
-        </PlanningProvider>
-      )
-    }
-
-    // Otherwise, show the main planning view with the sidebar.
     return (
       <PlanningProvider>
-        <div className="otp">
-          <DesktopNav />
+        <div className="otp desktop-planner">
           <PopupWrapper content={popupContent} hideModal={this._hidePopup} />
           <PlanningObserver />
-          <Grid>
-            <Row className="main-row">
-              <Col key="sidebar" className="sidebar" md={4} sm={6}>
-              <main tabIndex={-1}>
-                <MainPanel />
-              </main>
-            </Col>
+          {/* The burger sits over the map's top right corner (see
+              .desktop-app-menu), but stays first in the DOM so its "skip
+              navigation" button is still the first thing keyboard users reach. */}
+          <div className="desktop-app-menu">
+            <AppMenu />
+          </div>
+          <div className="desktop-planner__sidebar">
+            <header className="desktop-planner__header">
+              <img src={logo} width="161" height="42" alt="Journey Planner - Open Data Hub" />
+            </header>
+            <ViewSwitcher />
+            <main tabIndex={-1}>
+              <MainPanel />
+            </main>
+          </div>
+          <div className="desktop-planner__map">
             {MainControls && <MainControls />}
-            <Col key="map" className="map-container" md={8} sm={6}>
-              {welcomeOverlay}
-              {MapWindows && <MapWindows />}
-              <Map />
-            </Col>
-          </Row>
-        </Grid>
-        {sessionTimeoutSeconds && <SessionTimeout />}
-      </div>
+            {MapWindows && <MapWindows />}
+            <Map />
+            {!mainPanelContent && !isViewingStop && <TripResultsMapSummary />}
+          </div>
+          {sessionTimeoutSeconds && <SessionTimeout />}
+        </div>
       </PlanningProvider>
     )
   }
 
   renderMobileView = () => {
-    const { popupContent } = this.props
+    const { isViewingStop, mainPanelContent, mobileScreen, popupContent } =
+      this.props
+
+    // The Figma shows the TRIP / NEARBY bar only on the screens that have the
+    // bottom panel: welcome, search form and nearby view. It is rendered here,
+    // once, because the nearby view comes from the vendor and can't hold it.
+    const showViewSwitcher =
+      mainPanelContent === MainPanelContent.NEARBY_VIEW ||
+      (mainPanelContent === null &&
+        !isViewingStop &&
+        (mobileScreen === MobileScreens.WELCOME_SCREEN ||
+          mobileScreen === MobileScreens.SEARCH_FORM))
 
     return (
       <PlanningProvider>
@@ -311,6 +283,11 @@ class NoiResponsiveWebapp extends Component {
           <PopupWrapper content={popupContent} hideModal={this._hidePopup} />
           <PlanningObserver />
           <MobileMain />
+          {showViewSwitcher && (
+            <div className="mobile-view-switcher">
+              <ViewSwitcher />
+            </div>
+          )}
         </>
       </PlanningProvider>
     )
@@ -342,7 +319,6 @@ const mapStateToProps = (state) => {
 
 const mapDispatchToProps = {
   formChanged: formActions.formChanged,
-  getCurrentPosition: locationActions.getCurrentPosition,
   handleBackButtonPress: uiActions.handleBackButtonPress,
   initializeModules: callTakerActions.initializeModules,
   matchContentToUrl: uiActions.matchContentToUrl,
@@ -407,8 +383,10 @@ class RouterWrapperWithAuth0 extends Component {
       homeTimezone,
       locale,
       localizedMessages,
+      popupContent,
       processSignIn,
       routerConfig,
+      setPopupContent,
       showAccessTokenError,
       showLoginError
     } = this.props
@@ -432,6 +410,15 @@ class RouterWrapperWithAuth0 extends Component {
                 <Switch>
                   {/* Route viewer is disabled */}
                   <Redirect from="/route" to="/" />
+                  <Route
+                    exact
+                    path="/"
+                    render={({ location }) =>
+                      window.localStorage.getItem(onboardingCompletedKey) === 'true'
+                        ? <WebappWithRouter {...this.props} />
+                        : <Redirect to={{ pathname: '/onboarding', search: location.search }} />
+                    }
+                  />
                   {routes.map((props, index) => {
                     const {
                       getContextComponent,
@@ -456,6 +443,31 @@ class RouterWrapperWithAuth0 extends Component {
                       />
                     )
                   })}
+                  <Route
+                    exact
+                    path="/onboarding"
+                    render={({ history, location }) => (
+                      <OnboardingFlow
+                        onLanguageConfirm={this.props.setLocale}
+                        onPosition={(position) => this.props.receivedPositionResponse({ position })}
+                        onComplete={(locationAllowed) => {
+                          window.localStorage.setItem(onboardingLocationAllowedKey, String(locationAllowed))
+                          window.localStorage.setItem(onboardingCompletedKey, 'true')
+                          history.replace({ pathname: '/', search: location.search })
+                        }}
+                        renderMap={() => (
+                          <>
+                            <PopupWrapper
+                              content={popupContent}
+                              hideModal={() => setPopupContent(null)}
+                            />
+                            <AppMenu />
+                            <components.Map />
+                          </>
+                        )}
+                      />
+                    )}
+                  />
                   {/* For any other route, simply return the web app. */}
                   <Route render={() => <WebappWithRouter {...this.props} />} />
                 </Switch>
@@ -497,13 +509,16 @@ const mapStateToWrapperProps = (state) => {
     homeTimezone,
     locale: state.otp.ui.locale,
     localizedMessages: state.otp.ui.localizedMessages,
+    popupContent: state.otp.ui.popup,
     routerConfig: reactRouter
   }
 }
 
 const mapWrapperDispatchToProps = {
   processSignIn: authActions.processSignIn,
+  receivedPositionResponse: locationActions.receivedPositionResponse,
   setLocale: uiActions.setLocale,
+  setPopupContent: uiActions.setPopupContent,
   showAccessTokenError: authActions.showAccessTokenError,
   showLoginError: authActions.showLoginError
 }

@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 import { Alert, Button } from 'react-bootstrap'
-import { Calendar } from '@styled-icons/fa-solid'
+// "View schedule" calendar of the design, as in the Nearby stop cards.
+import { Calendar } from '../icons/nav'
 
 import { ArrowLeft } from '@styled-icons/fa-solid/ArrowLeft'
 import { connect } from 'react-redux'

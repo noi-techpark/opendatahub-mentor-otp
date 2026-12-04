@@ -266,6 +266,54 @@ modes:
       modes:
         - mode: TRANSIT
 
+    - iconName: bus
+      key: bus
+      label: "Bus"
+      modes:
+        - mode: BUS
+
+    - iconName: tram
+      key: tram
+      label: "Tram"
+      modes:
+        - mode: TRAM
+
+    - iconName: rail
+      key: rail
+      label: "Train"
+      modes:
+        - mode: RAIL
+
+    - iconName: ferry
+      key: ferry
+      label: "Ferry"
+      modes:
+        - mode: FERRY
+
+    - iconName: funicular
+      key: funicular
+      label: "Funicular"
+      modes:
+        - mode: FUNICULAR
+
+    - iconName: gondola
+      key: gondola
+      label: "Cable car"
+      modes:
+        - mode: GONDOLA
+
+    - iconName: subway
+      key: subway
+      label: "Subway"
+      modes:
+        - mode: SUBWAY
+
+    - iconName: airplane
+      key: airplane
+      label: "Airplane"
+      modes:
+        - mode: AIRPLANE
+
     - iconName: bicycle_rent
       key: bikesharing
       modes:
@@ -346,6 +394,8 @@ modes:
     ## Additional modes added here will be visible in the mode selector in the UI.
     ## Modes that are not configured here will never be enabled in requests, so if
     ## your network has subways or ferries be sure they are present here.
+    - mode: FUNICULAR
+      label: Funicular
     - mode: SUBWAY
       label: Subway
     - mode: FERRY
@@ -478,7 +528,7 @@ itinerary:
   showInlineItinerarySummary: false
   # The sort option to use by default
   # Available sort options: 'BEST', 'DURATION', 'ARRIVALTIME', 'WALKTIME', 'COST', 'DEPARTURETIME'
-  # defaultSort: "BEST" # Default
+  defaultSort: "DURATION"
   # The sort options to display in the sort options list
   # If unset, will display all.
   # Available sort options: 'BEST', 'DURATION', 'ARRIVALTIME', 'WALKTIME', 'COST', 'DEPARTURETIME'
@@ -670,10 +720,103 @@ language:
       modes:
         airplane: Airplane
     components:
+      SwitchButton:
+        defaultContent: Reverse
+      TripDetail:
+        book: "Book via app"
+        close: "Back to options"
+        copied: "Link copied"
+        copyFailed: "Could not copy the link"
+        delay: "Delay +{minutes} min"
+        directions: "Directions"
+        download: "Download PDF"
+        go: "Let’s go together"
+        onTime: "On time"
+        option: "Option"
+        restart: "Restart"
+        share: "Share link"
+        stops: "View stops ({count})"
+        tickets: "Tickets info"
+      TripSearchResults:
+        arrival: "Arrival {time}"
+        back: "Back to search"
+        calories: "{count} kcal"
+        carbon: "CO₂ {count} kg"
+        departure: "Departure {time}"
+        details: "Detailed view"
+        duration: "Travel time"
+        edit: "Edit trip"
+        leaveNow: "Leave now"
+        modes: "Filter by transport"
+        options: "Trip options"
+        sort: "Sort routes"
+        sortArrival: "Arrival time"
+        sortBest: "Recommended"
+        sortDeparture: "Departure time"
+        sortDuration: "Travel time"
+        stops: "{count, plural, one {# stop} other {# stops}}"
+        verify: "Verify this option"
+      TripSearchLoading:
+        message: "We're looking for the best options..."
+      TripCalendar:
+        today: "Today"
+        dateTime: "Date and time"
+        previousMonth: "Previous month"
+        nextMonth: "Next month"
+        hour: "Hour"
+        minute: "Minute"
+        decreaseHour: "Decrease hour"
+        increaseHour: "Increase hour"
+        decreaseMinute: "Decrease minutes"
+        increaseMinute: "Increase minutes"
+        confirm: "OK"
+      DesktopTrip:
+        routeOrder: "Route order"
+        fewestTransfers: "Less interchanges"
+        leastWalking: "Shortest walking legs"
+        addStop: "Add a stop"
+        fastest: "Fastest route"
+        direct: "Single-vehicle solutions"
+        search: "Search for routes"
+      JourneyMenu:
+        favorites: "Favourites"
+        technicalCookies: "Technical cookies"
+        weather: "Weather widget"
+        privateHire: "Private hire vehicles"
+        onDemandServices: "On-demand services"
+        language: "Language"
+        restart: "Restart"
+        preferences: "User preferences"
+        about: "About us"
+        terms: "Terms and conditions"
+        privacy: "Privacy and cookie policy"
+      Onboarding:
+        locationQuestion: "For optimal performance, may we use your current location?"
+        locationManual: "No, I'd rather enter it manually"
+        cookiesQuestion: "We use only technical cookies to ensure the best possible experience, may we?"
+        cookiesAcknowledge: "Got it"
+        cookiesSkip: "Skip"
+        languageError: "Could not apply the language. Please try again."
+        progress2: "Step 2 of 3"
+        progress3: "Step 3 of 3"
+        headingMobile: |-
+          Ciao, Hi, Hallo,
+          Salut
+        headingDesktop: |-
+          Ciao, Hi,
+          Hallo, Salut
+        logoAlt: Journey Planner - Open Data Hub
+        selectLanguage: Select your language
+        confirmMobile: Yes of course
+        confirmDesktop: Confirm choice
+        progress: Step 1 of 3
       NextFlightSuggestion:
         header: No flight at the selected time
         body: "Next flights from {from} to {to}:"
       OTP2ErrorRenderer:
+        NO_SINGLE_VEHICLE_ROUTE:
+          header: "No single-vehicle routes"
+          body: "Turn off Single-vehicle solutions to show all routes found."
         NO_DIRECT_MODE_CONNECTION:
           header: No route found
           body: >-
@@ -681,9 +824,19 @@ language:
             destination may be too far apart or not connected for this mode.
         inputFields:
           "null": Location
+      ViewSwitcher:
+        trip: Trip
     otpUi:
       ModeSelector:
         labels:
+          bus: "Bus"
+          tram: "Tram"
+          rail: "Train"
+          ferry: "Ferry"
+          funicular: "Funicular"
+          gondola: "Cable car"
+          subway: "Subway"
+          airplane: "Airplane"
           transit: Transit
           walk: Walk
           bicycle: Bike
@@ -712,7 +865,7 @@ language:
 #         give-us-feedback: Donnez votre avis
 #         log-my-commute: Mes trajets verts
 #         traveler-tools: Outils du voyageur
-    name: Italian
+    name: Italiano
     actions:
       callTaker:
         callQuerySaveError: "Errore durante il salvataggio delle richieste di chiamata: {err}"
@@ -875,6 +1028,87 @@ language:
         tripDurationFormat: "{hours, plural, =0 {} other {# h }}{minutes} min { seconds,
           plural, =0 {} other {# sec}}"
     components:
+      TripDetail:
+        book: "Prenota via app"
+        close: "Torna alle opzioni"
+        copied: "Link copiato"
+        copyFailed: "Impossibile copiare il link"
+        delay: "Ritardo +{minutes} min"
+        directions: "Indicazioni"
+        download: "Scarica PDF"
+        go: "Andiamo insieme"
+        onTime: "In orario"
+        option: "Opzione"
+        restart: "Ricomincia"
+        share: "Condividi link"
+        stops: "Vedi fermate ({count})"
+        tickets: "Info biglietti"
+      TripSearchResults:
+        arrival: "Arrivo {time}"
+        back: "Torna alla ricerca"
+        calories: "{count} kcal"
+        carbon: "CO₂ {count} kg"
+        departure: "Partenza {time}"
+        details: "Vista dettagliata"
+        duration: "Durata del viaggio"
+        edit: "Modifica viaggio"
+        leaveNow: "Parti ora"
+        modes: "Filtra per mezzo di trasporto"
+        options: "Opzioni di viaggio"
+        sort: "Ordina itinerari"
+        sortArrival: "Ora di arrivo"
+        sortBest: "Consigliati"
+        sortDeparture: "Ora di partenza"
+        sortDuration: "Durata del viaggio"
+        stops: "{count, plural, one {# fermata} other {# fermate}}"
+        verify: "Verifica questa opzione"
+      TripSearchLoading:
+        message: "Stiamo cercando le opzioni migliori..."
+      TripCalendar:
+        today: "Oggi"
+        dateTime: "Data e ora"
+        previousMonth: "Mese precedente"
+        nextMonth: "Mese successivo"
+        hour: "Ora"
+        minute: "Minuti"
+        decreaseHour: "Diminuisci ora"
+        increaseHour: "Aumenta ora"
+        decreaseMinute: "Diminuisci minuti"
+        increaseMinute: "Aumenta minuti"
+        confirm: "OK"
+      DesktopTrip:
+        routeOrder: "Ordina percorsi"
+        fewestTransfers: "Meno cambi"
+        leastWalking: "Meno tempo a piedi"
+        addStop: "Aggiungi una fermata"
+        fastest: "Percorso più veloce"
+        direct: "Soluzioni con un solo mezzo"
+        search: "Cerca percorsi"
+      JourneyMenu:
+        favorites: "Preferiti"
+        technicalCookies: "Cookie tecnici"
+        weather: "Widget meteo"
+        privateHire: "Veicoli a noleggio con conducente"
+        onDemandServices: "Servizi a chiamata"
+        language: "Lingua"
+        restart: "Ricomincia"
+        preferences: "Preferenze utente"
+        about: "Chi siamo"
+        terms: "Termini e condizioni"
+        privacy: "Privacy e cookie"
+      Onboarding:
+        locationQuestion: "Per offrirti la migliore esperienza, possiamo usare la tua posizione attuale?"
+        locationManual: "No, preferisco inserirla manualmente"
+        cookiesQuestion: "Usiamo solo cookie tecnici per offrirti la migliore esperienza possibile. Possiamo usarli?"
+        cookiesAcknowledge: "Ho capito"
+        cookiesSkip: "Salta"
+        languageError: "Impossibile applicare la lingua. Riprova."
+        progress2: "Passaggio 2 di 3"
+        progress3: "Passaggio 3 di 3"
+        selectLanguage: Seleziona la lingua
+        confirmMobile: Sì, certo
+        confirmDesktop: Conferma scelta
+        progress: Passaggio 1 di 3
       NextFlightSuggestion:
         header: Nessun volo all'orario selezionato
         body: "Prossimi voli da {from} a {to}:"
@@ -1086,6 +1320,9 @@ language:
           notifiche push.
         notificationChannelPrompt: "Ricevi notifiche sui viaggi salvati tramite:"
       OTP2ErrorRenderer:
+        NO_SINGLE_VEHICLE_ROUTE:
+          header: "Nessun percorso con un solo mezzo"
+          body: "Disattiva Soluzioni con un solo mezzo per vedere tutti i percorsi trovati."
         LOCATION_NOT_FOUND:
           body: "{inputFields} {inputFieldsCount, plural, =0 {} one {la posizione non è}
             other {le posizioni non sono}} vicino a strade percorribili."
@@ -1287,7 +1524,7 @@ language:
         trips: Viaggi
         userMenu: Opzioni profilo
       SwitchButton:
-        defaultContent: Scambia
+        defaultContent: Inverti
         switchLocations: Scambia posizioni
       TermsOfUsePane:
         confirmDeletionPrompt: >
@@ -1468,6 +1705,7 @@ language:
       ViewSwitcher:
         nearby: Nelle vicinanze
         switcher: Selettore
+        trip: Viaggio
       WelcomeScreen:
         prompt: Dove vuoi andare?
     config:
@@ -1652,6 +1890,14 @@ language:
         stopViewer: Visualizzatore fermata
       ModeSelector:
         labels:
+          bus: "Autobus"
+          tram: "Tram"
+          rail: "Treno"
+          ferry: "Traghetto"
+          funicular: "Funicolare"
+          gondola: "Funivia"
+          subway: "Metropolitana"
+          airplane: "Aereo"
           bicycle: Bici
           bikesharing: Bike sharing
           car: Auto a noleggio
@@ -1984,6 +2230,87 @@ language:
         tripDurationFormat: "{hours, plural, =0 {} other {# Std }}{minutes} Min {
           seconds, plural, =0 {} other {# Sek}}"
     components:
+      TripDetail:
+        book: "Per App buchen"
+        close: "Zurück zu den Optionen"
+        copied: "Link kopiert"
+        copyFailed: "Link konnte nicht kopiert werden"
+        delay: "Verspätung +{minutes} Min."
+        directions: "Wegbeschreibung"
+        download: "PDF herunterladen"
+        go: "Gemeinsam losfahren"
+        onTime: "Pünktlich"
+        option: "Option"
+        restart: "Neu starten"
+        share: "Link teilen"
+        stops: "Haltestellen anzeigen ({count})"
+        tickets: "Ticketinfos"
+      TripSearchResults:
+        arrival: "Ankunft {time}"
+        back: "Zurück zur Suche"
+        calories: "{count} kcal"
+        carbon: "CO₂ {count} kg"
+        departure: "Abfahrt {time}"
+        details: "Detailansicht"
+        duration: "Fahrzeit"
+        edit: "Fahrt bearbeiten"
+        leaveNow: "Jetzt abfahren"
+        modes: "Nach Verkehrsmittel filtern"
+        options: "Fahrtoptionen"
+        sort: "Routen sortieren"
+        sortArrival: "Ankunftszeit"
+        sortBest: "Empfohlen"
+        sortDeparture: "Abfahrtszeit"
+        sortDuration: "Fahrzeit"
+        stops: "{count, plural, one {# Halt} other {# Halte}}"
+        verify: "Diese Option prüfen"
+      TripSearchLoading:
+        message: "Wir suchen nach den besten Optionen..."
+      TripCalendar:
+        today: "Heute"
+        dateTime: "Datum und Uhrzeit"
+        previousMonth: "Vorheriger Monat"
+        nextMonth: "Nächster Monat"
+        hour: "Stunde"
+        minute: "Minute"
+        decreaseHour: "Stunde zurück"
+        increaseHour: "Stunde vor"
+        decreaseMinute: "Minuten zurück"
+        increaseMinute: "Minuten vor"
+        confirm: "OK"
+      DesktopTrip:
+        routeOrder: "Verbindungen sortieren"
+        fewestTransfers: "Weniger Umstiege"
+        leastWalking: "Kürzere Gehzeit"
+        addStop: "Stopp hinzufügen"
+        fastest: "Schnellste Route"
+        direct: "Verbindungen ohne Umstieg"
+        search: "Verbindungen suchen"
+      JourneyMenu:
+        favorites: "Favoriten"
+        technicalCookies: "Technische Cookies"
+        weather: "Wetter-Widget"
+        privateHire: "Mietwagen mit Fahrer"
+        onDemandServices: "Bedarfsverkehr"
+        language: "Sprache"
+        restart: "Neu starten"
+        preferences: "Benutzereinstellungen"
+        about: "Über uns"
+        terms: "Nutzungsbedingungen"
+        privacy: "Datenschutz und Cookies"
+      Onboarding:
+        locationQuestion: "Dürfen wir deinen aktuellen Standort verwenden, um die App für dich zu verbessern?"
+        locationManual: "Nein, ich möchte ihn manuell eingeben"
+        cookiesQuestion: "Wir verwenden nur technische Cookies, um dir die bestmögliche Nutzung zu ermöglichen. Dürfen wir sie verwenden?"
+        cookiesAcknowledge: "Verstanden"
+        cookiesSkip: "Überspringen"
+        languageError: "Die Sprache konnte nicht übernommen werden. Bitte versuche es erneut."
+        progress2: "Schritt 2 von 3"
+        progress3: "Schritt 3 von 3"
+        selectLanguage: Sprache auswählen
+        confirmMobile: Ja, natürlich
+        confirmDesktop: Auswahl bestätigen
+        progress: Schritt 1 von 3
       NextFlightSuggestion:
         header: Kein Flug zur gewählten Zeit
         body: "Nächste Flüge von {from} nach {to}:"
@@ -2196,6 +2523,9 @@ language:
           Push-Benachrichtigungen zu erhalten.
         notificationChannelPrompt: "Erhalte Benachrichtigungen zu gespeicherten Reisen über:"
       OTP2ErrorRenderer:
+        NO_SINGLE_VEHICLE_ROUTE:
+          header: "Keine Verbindung mit nur einem Verkehrsmittel"
+          body: "Deaktiviere die Option, um alle gefundenen Verbindungen anzuzeigen."
         LOCATION_NOT_FOUND:
           body: "{inputFields} {inputFieldsCount, plural, =0 {} one {der Standort
             liegt nicht} other {die Standorte liegen nicht}} in der Nähe befahrbarer
@@ -2407,7 +2737,7 @@ language:
         trips: Reisen
         userMenu: Profiloptionen
       SwitchButton:
-        defaultContent: Tauschen
+        defaultContent: Umkehren
         switchLocations: Standorte tauschen
       TermsOfUsePane:
         confirmDeletionPrompt: >
@@ -2597,6 +2927,7 @@ language:
       ViewSwitcher:
         nearby: In der Nähe
         switcher: Umschalter
+        trip: Reise
       WelcomeScreen:
         prompt: Wohin möchtest du?
     config:
@@ -2784,6 +3115,14 @@ language:
         stopViewer: Haltestellenanzeige
       ModeSelector:
         labels:
+          bus: "Bus"
+          tram: "Straßenbahn"
+          rail: "Zug"
+          ferry: "Fähre"
+          funicular: "Standseilbahn"
+          gondola: "Seilbahn"
+          subway: "U-Bahn"
+          airplane: "Flugzeug"
           bicycle: Fahrrad
           bikesharing: Bike-Sharing
           car: Mietwagen

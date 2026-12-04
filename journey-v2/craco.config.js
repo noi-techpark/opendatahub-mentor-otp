@@ -207,6 +207,35 @@ module.exports = {
             )
           }
         ),
+        // Extend the upstream itinerary ordering without editing the submodule.
+        new webpack.NormalModuleReplacementPlugin(
+          /^\.\.\/(\.\.\/util\/state|util\/sortOptions)$/,
+          (resource) => {
+            if (!resource.context.includes('otp-react-redux') ||
+                !resource.context.endsWith(path.join('components', 'narrative'))) return
+            resource.request = path.resolve(__dirname, 'lib/app/util/itinerary-sort')
+          }
+        ),
+        new webpack.NormalModuleReplacementPlugin(
+          /^\.\/narrative-itineraries-header$/,
+          (resource) => {
+            if (!resource.context.includes('otp-react-redux') ||
+                !resource.context.endsWith(path.join('components', 'narrative'))) return
+            resource.request = path.resolve(__dirname, 'lib/app/components/app/trip-results-header')
+          }
+        ),
+        // Use the local mobile header so the entire back button is actionable.
+        new webpack.NormalModuleReplacementPlugin(
+          /(^|\/)navigation-bar$/,
+          (resource) => {
+            if (!resource.context.endsWith(path.join('components', 'mobile')) ||
+                !resource.context.includes('otp-react-redux')) return
+            resource.request = path.resolve(
+              __dirname,
+              'lib/app/components/mobile/navigation-bar'
+            )
+          }
+        ),
         // The vendor mobile screens import the upstream default-map directly
         // instead of using the one from the app context, so mobile would show
         // the upstream layers and controls. Point them at the app's own map.
@@ -217,6 +246,47 @@ module.exports = {
             resource.request = path.resolve(
               __dirname,
               'lib/app/components/map/default-map'
+            )
+          }
+        ),
+        // The vendor MobileMain imports its welcome screen directly instead
+        // of taking it from the app context, so a plain import can't swap it.
+        // Point it at our copy, which has the Figma bottom panel chevron.
+        new webpack.NormalModuleReplacementPlugin(
+          /(^|\/)welcome-screen$/,
+          (resource) => {
+            if (!resource.context.includes('otp-react-redux')) return
+            resource.request = path.resolve(
+              __dirname,
+              'lib/app/components/mobile/welcome-screen'
+            )
+          }
+        ),
+        // Same for its location search screen ("Imposta destinazione"): our
+        // copy gives the field the trip form's icons instead of the red pin.
+        new webpack.NormalModuleReplacementPlugin(
+          /^\.\/location-search$/,
+          (resource) => {
+            if (!resource.context.includes('otp-react-redux') ||
+                !resource.context.endsWith(path.join('components', 'mobile'))) return
+            resource.request = path.resolve(
+              __dirname,
+              'lib/app/components/mobile/location-search'
+            )
+          }
+        ),
+        // The vendor MobileMain imports its own NearbyView directly, so mobile
+        // showed the vendor stop cards (FontAwesome calendar, otp-ui red pin)
+        // while desktop uses ours. Point it at the app's NoiNearbyView, which
+        // takes the same `mobile` prop.
+        new webpack.NormalModuleReplacementPlugin(
+          /^\.\.\/viewers\/nearby\/nearby-view$/,
+          (resource) => {
+            if (!resource.context.includes('otp-react-redux') ||
+                !resource.context.endsWith(path.join('components', 'mobile'))) return
+            resource.request = path.resolve(
+              __dirname,
+              'lib/app/components/viewers/nearby/noi-nearby-view'
             )
           }
         ),

@@ -8,6 +8,7 @@ import { Label as BsLabel } from 'react-bootstrap'
 import ReactDOMServer from 'react-dom/server'
 import { FormattedMessage, injectIntl } from 'react-intl'
 import { ClassicModeIcon } from '@opentripplanner/icons'
+import coreUtils from '@opentripplanner/core-utils'
 import { Wheelchair } from '@styled-icons/fa-solid/Wheelchair'
 import { setViewedStop } from '@otp-react-redux/lib/actions/ui'
 import { setLocation } from '@otp-react-redux/lib/actions/map'
@@ -75,7 +76,7 @@ const LAYER_CONFIG = {
         filter: ['==', ['get', 'gtfsId'], properties.parentStation],
         sourceLayer: 'stations'
       })[0]
-      const lines = getRouteNames(station?.properties.routes)
+      const lines = getRouteNames(properties.routes) || getRouteNames(station?.properties.routes)
       return (
         <PoiPopup
           icon={getModeIcon(properties.type)}
@@ -468,21 +469,22 @@ const OTPVectorLayer = ({ sourceLayerName, layerStyle = {}, name, setViewedStop,
         });
       }
     }
+    // No getLayer() check here: MapLibre's layer listeners already look the
+    // layer up on every event, so they can be attached before the layer
+    // exists. With the check, a listener attached too early was never added,
+    // and on the reused map (welcome screen -> search form on mobile) the
+    // stops stayed without a click handler.
     function setEvent(layerId) {
-      if (mapInstance.getLayer(layerId)) {
-        mapInstance.on('mouseenter', layerId, onMouseEnter)
-        mapInstance.on('mouseleave', layerId, onMouseLeave)
-        mapInstance.on('click', layerId, onClick)
-      }
+      mapInstance.on('mouseenter', layerId, onMouseEnter)
+      mapInstance.on('mouseleave', layerId, onMouseLeave)
+      mapInstance.on('click', layerId, onClick)
       /**/
     }
 
     function removeEvent(layerId) {
-      if (mapInstance.getLayer(layerId)) {
-        mapInstance.off('mouseenter', layerId, onMouseEnter)
-        mapInstance.off('mouseleave', layerId, onMouseLeave)
-        mapInstance.off('click', layerId, onClick)
-      }
+      mapInstance.off('mouseenter', layerId, onMouseEnter)
+      mapInstance.off('mouseleave', layerId, onMouseLeave)
+      mapInstance.off('click', layerId, onClick)
     }
 
     const styleDataHandler = () => {
@@ -498,7 +500,10 @@ const OTPVectorLayer = ({ sourceLayerName, layerStyle = {}, name, setViewedStop,
 
 
     mapInstance.on('styledata', styleDataHandler)
-    
+    // A reused map has its style already loaded, so styledata may not fire
+    // again for this mount: attach the listeners now too.
+    styleDataHandler()
+
     return () => {
       removeEvent(layerId);
       mapInstance.off('styledata', styleDataHandler)
@@ -618,14 +623,15 @@ const OTPVectorLayer = ({ sourceLayerName, layerStyle = {}, name, setViewedStop,
       )}*/}
       {stickyInfo && (
         <Popup
-          // Figma tooltip: above the marker, no close button (a click on the map closes it).
-          anchor="bottom"
+          anchor={sourceLayerName === 'stops' && !coreUtils.ui.isMobile() ? 'left' : 'bottom'}
           className="poi-popup-container"
           closeButton={false}
           latitude={stickyInfo.geometry.coordinates[1]}
           longitude={stickyInfo.geometry.coordinates[0]}
           maxWidth="none"
-          offset={POI_POPUP_OFFSET}
+          offset={sourceLayerName === 'stops' && !coreUtils.ui.isMobile()
+            ? [18, -16]
+            : POI_POPUP_OFFSET}
           onClose={onStickyClose}
         >
           {renderPopupContent(stickyInfo)}

@@ -4,9 +4,11 @@
 
 import { connect } from 'react-redux'
 import { Place } from '@opentripplanner/types'
-import FromToLocationPicker from '@opentripplanner/from-to-location-picker'
+import { Styled as FromToStyled } from '@opentripplanner/from-to-location-picker'
+import { FormattedMessage } from 'react-intl'
 import React, { useCallback, useMemo } from 'react'
 import { usePlanning } from '../../../context/planning-context'
+import { LocationFrom, LocationTo } from '../../../icons/nav'
 
 import { setLocation } from '@otp-react-redux/lib/actions/map'
 import { setMainPanelContent } from '@otp-react-redux/lib/actions/ui'
@@ -58,25 +60,38 @@ const NoiFromToPicker = ({
   )
   return (
     <span className={className} role="group">
-      <FromToLocationPicker
-        label={false}
-        onFromClick={useCallback(() => {
+      {/* Same markup as otp-ui FromToLocationPicker (its own styled spans and
+          buttons, so the existing CSS still applies), rebuilt here because it
+          has no prop for the icons: the design uses the origin/destination
+          icons of the trip form fields instead of otp-ui DotCircle/MapMarkerAlt. */}
+      <FromToStyled.FromToPickerSpan>
+        <FromToStyled.LocationPickerSpan>
+          <LocationFrom aria-hidden height="0.9em" width="0.9em" />
+          <FromToStyled.Button onClick={useCallback(() => {
           handlePlanTripClick && handlePlanTripClick()
           clearLocation({ locationType: 'from' })
           setIsPlanning(true)
           // Ensure we leave Nearby view and show the main planning panel.
           setMainPanelContent(null)
           setLocation({ location, locationType: 'from', reverseGeocode: false })
-        }, [location, setLocation, clearLocation, setIsPlanning, setMainPanelContent])}
-        onToClick={useCallback(() => {
+        }, [location, setLocation, clearLocation, setIsPlanning, setMainPanelContent])}>
+            <FormattedMessage id="otpUi.FromToLocationPicker.from" />
+          </FromToStyled.Button>
+        </FromToStyled.LocationPickerSpan>
+        <FromToStyled.LocationPickerSpan>
+          <LocationTo aria-hidden height="0.9em" width="0.9em" />
+          <FromToStyled.Button onClick={useCallback(() => {
           handlePlanTripClick && handlePlanTripClick()
           clearLocation({ locationType: 'to' })
           setIsPlanning(true)
           // Ensure we leave Nearby view and show the main planning panel.
           setMainPanelContent(null)
           setLocation({ location, locationType: 'to', reverseGeocode: false })
-        }, [location, setLocation, clearLocation, setIsPlanning, setMainPanelContent])}
-      />
+        }, [location, setLocation, clearLocation, setIsPlanning, setMainPanelContent])}>
+            <FormattedMessage id="otpUi.FromToLocationPicker.to" />
+          </FromToStyled.Button>
+        </FromToStyled.LocationPickerSpan>
+      </FromToStyled.FromToPickerSpan>
     </span>
   )
 }
