@@ -148,6 +148,9 @@ case "${REFRESH:-}" in
     echo "WARNING: some Austrian feeds were not refreshed; building with the copies in input/" >&2
   run_make -k download-swiss download-trenitalia download-sta download-rap download-flixbus download-parking ||
     echo "WARNING: some feeds were not refreshed; building with the copies in input/" >&2
+  # Apart from download-rap: both rewrite the one rap-versions table first.
+  run_make -k download-oap ||
+    echo "WARNING: some OAP feeds were not refreshed; building with the copies in input/" >&2
   ;;
 esac
 
