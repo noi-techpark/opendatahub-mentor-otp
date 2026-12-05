@@ -91,6 +91,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 public final class ItaloConnections {
@@ -132,7 +133,9 @@ public final class ItaloConnections {
         private final Store db;
         private final Txn txn;
 
-        private final Map<String, Line> lines = new LinkedHashMap<>();
+        // By id: a number Italo publishes under several solo Lines joins the same one whatever
+        // order the store yields them in.
+        private final Map<String, Line> lines = new TreeMap<>();
         private final Map<String, Long> lineKeys = new HashMap<>();
         private final Map<String, String> pointSsp = new HashMap<>();
         private final Map<String, Long> patternKeys = new HashMap<>();
