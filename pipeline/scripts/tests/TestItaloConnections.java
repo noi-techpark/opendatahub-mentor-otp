@@ -88,10 +88,11 @@ public class TestItaloConnections {
         new J("8907-1-1-1", "8907", "all", new String[] {
             "BOL /10:42", "SMN 11:20/11:28", "RMT 13:05/"}),
         new J("8908-1-1-1", "8908", "all", new String[] {"SMN /11:39", "BOL 12:20/"}),
-        new J("1021-8907-1-1-1", "1021_8907", "all", new String[] {
-            "LUX /09:25", "SMN 10:45/11:28", "RMT 13:05/"}),
+        // Listed after the pair it shares its coach leg with, whose id sorts first.
         new J("1021-8908-1-1-1", "1021_8908", "all", new String[] {
             "LUX /09:25", "SMN 10:45/11:39", "BOL 12:20/"}),
+        new J("1021-8907-1-1-1", "1021_8907", "all", new String[] {
+            "LUX /09:25", "SMN 10:45/11:28", "RMT 13:05/"}),
 
         new J("9904-1-1-1", "9904", "all", new String[] {
             "RMT /05:40", "AAV 08:28/08:30", "MIL 09:20/"}),
@@ -348,7 +349,8 @@ public class TestItaloConnections {
                 r.all(StopPlace.class).get("IT::StopPlace:SMN").getStopPlaceType(), "Firenze stays a station");
     }
 
-    /// One coach run sold with two trains is one journey with two interchanges.
+    /// One coach run sold with two trains is one journey with two interchanges, named after the
+    /// pair whose id sorts first whatever order the store yields the pairs in.
     public static void testASharedCoachLegIsEmittedOnce(TestStore db) throws Exception {
         Run r = run(db);
         long coaches = r.all(ServiceJourney.class).values().stream()

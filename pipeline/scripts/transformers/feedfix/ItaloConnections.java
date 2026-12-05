@@ -82,6 +82,7 @@ import toolkit.util.Log;
 import java.math.BigInteger;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -155,6 +156,11 @@ public final class ItaloConnections {
 
         Split run() {
             read();
+            // The first pair to need a leg names it and the first matching solo runs it: in id
+            // order, so neither depends on the order the store yields journeys in.
+            journeys.sort(Comparator.comparing(Journey::id)
+                    .thenComparing(Journey::version, Comparator.nullsFirst(
+                            Comparator.naturalOrder())));
             List<Journey> pairs = new ArrayList<>();
             for (Journey j : journeys) {
                 if (j.numbers().size() == 2) pairs.add(j);
