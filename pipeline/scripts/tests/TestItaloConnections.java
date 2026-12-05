@@ -7,7 +7,7 @@ package tests;
 // Each pair is built after one met in the feed:
 //   9967_8111  sold as one connection on italotreno.com, change at Napoli Centrale; both legs run
 //              by solo journeys, the solo 8111 giving Salerno an arrival only;
-//   8959_9987  the 8959 leg runs on more days than its solo journey;
+//   8959_9987  the 8959 leg runs on more days than its solo journey; 8959 has two solo Lines;
 //   1021_8907  Lucca Comics coach to Firenze, then train; 1021_8908 shares the coach leg;
 //   1071_9904  the Parma coach end absent, the pair starting at Reggio Emilia AV;
 //   9998_9923  origin and destination only, the change station omitted;
@@ -84,6 +84,8 @@ public class TestItaloConnections {
             "MIL /15:15", "RMT 18:25/18:40", "NAC 19:55/"}),
         new J("8959-9987-1-1-1", "8959_9987", "all", new String[] {
             "BRE /13:29", "RMT 17:40/18:40", "NAC 19:55/"}),
+        // A second solo Line of 8959, listed after the first, whose id sorts before it.
+        new J("8959--2-1-1-1", "8959_#2", "all", new String[] {"GEN /20:05", "MIL 22:05/"}),
 
         new J("8907-1-1-1", "8907", "all", new String[] {
             "BOL /10:42", "SMN 11:20/11:28", "RMT 13:05/"}),
@@ -299,7 +301,8 @@ public class TestItaloConnections {
         Check.isNull(r.all(Line.class).get("IT::Line:9967-8111-1-1"), "the pair's Line goes with it");
     }
 
-    /// A leg the solo journey runs on fewer days than the pair is emitted as its own journey.
+    /// A leg the solo journey runs on fewer days than the pair is emitted as its own journey, on
+    /// the same solo Line whatever order the store yields that number's Lines in.
     public static void testALegOnExtraDaysIsEmitted(TestStore db) throws Exception {
         Run r = run(db);
         ServiceJourney leg = r.journey("8959-8959-9987-1-1-1");
@@ -307,8 +310,8 @@ public class TestItaloConnections {
         Check.equals("8959", Codes.text(leg.getPublicCode()), "numbered 8959");
         Check.equals(List.of("BRE /13:29", "RMT 17:40/"),
                 calls(leg, r.all(ServiceJourneyPattern.class)), "cut at Roma, arrival only at the end");
-        Check.equals("IT::Line:8959-1-1", leg.getFlexibleLineView().getLineRef().getValue().getRef(),
-                "on the solo 8959 Line");
+        Check.equals("IT::Line:8959-#2-1-1", leg.getFlexibleLineView().getLineRef().getValue().getRef(),
+                "on the solo 8959 Line whose id sorts first");
         Check.that(r.interchanges().contains("8959-8959-9987-1-1-1@RMT -> 9987-1-1-1@RMT"),
                 "and changes onto the solo 9987 at Roma");
     }
