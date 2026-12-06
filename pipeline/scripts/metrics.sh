@@ -121,8 +121,6 @@ case "$cmd" in
       echo "netex_make_stage_duration_seconds $secs"
       gauge netex_make_stage_start_timestamp_seconds
       echo "netex_make_stage_start_timestamp_seconds $started"
-      gauge netex_make_stage_last_success_timestamp_seconds
-      echo "netex_make_stage_last_success_timestamp_seconds $now"
       sizes "$@"
     } | emit "stage/$stage"
     ;;
@@ -151,8 +149,6 @@ case "$cmd" in
       echo "netex_run_success $([ "$status" = 0 ] && echo 1 || echo 0)"
       gauge netex_run_duration_seconds
       echo "netex_run_duration_seconds $secs"
-      gauge netex_run_finished_timestamp_seconds
-      echo "netex_run_finished_timestamp_seconds $now"
       # A stage marker left behind is a stage that started and did not finish. Not labelled stage=:
       # the gateway overwrites that with the group's own, and two such series then collide and the
       # whole push is refused.
