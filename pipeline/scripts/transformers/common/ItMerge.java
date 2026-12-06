@@ -426,6 +426,10 @@ public class ItMerge {
                 }
             }
 
+            Map<String, Double> phases = new LinkedHashMap<>();
+            phases.put("clone", Log.secs(t0));
+            long tp = System.nanoTime();
+
             // Synthesise the missing stops BEFORE the consolidation, over the whole merged corpus,
             // and not per operator: the ids it derives are pure string substitutions on a
             // ScheduledStopPoint id, so they are unique exactly when the SSP ids are, which is only
@@ -467,6 +471,8 @@ public class ItMerge {
                 // normalize-it-ids corrects from epd:IT:ITI3 to IT:ITI3 at load.
                 ScheduledStopPoints.backfillQuaysForAssignedSsps(
                         stopBuf, psaBuf, ssps, ScheduledStopPoints::isRapCodespace);
+                phases.put("synthesise", Log.secs(tp));
+                tp = System.nanoTime();
             }
 
             // The consolidation is optional; the emit is not. Whatever was held back from the clone
@@ -504,6 +510,8 @@ public class ItMerge {
                     tdb.insertAnyObjects(wtx, psaGen);
                     wtx.commit();
                 }
+                phases.put("stops", Log.secs(tp));
+                tp = System.nanoTime();
             }
 
             // wire cross-source references (each source loaded them as unresolved) and rebuild
@@ -516,8 +524,12 @@ public class ItMerge {
                 Log.info("[it-merge] all sources blob-repaired -- target inherits the marker; "
                         + "resolve() skips the full sweep");
             }
+            tp = System.nanoTime();
             tdb.resolve();
+            phases.put("resolve", Log.secs(tp));
+            tp = System.nanoTime();
             tdb.resolveEmbeddings();
+            phases.put("resolveEmbeddings", Log.secs(tp));
             Log.info("[it-merge] done: merged %d databases into %s", sources.size(), target);
             toolkit.codec.BindEvents.report("it-merge");
             // Outside the harness, so it reports for itself what Harness.finish would.
@@ -529,9 +541,10 @@ public class ItMerge {
                     days = toolkit.store.ServiceDays.of(tdb, rtx);
                 }
                 long rss = Log.peakRssKb();
-                StepReport.publish(new StepReport("it-merge", target, Log.secs(t0),
+                double seconds = Log.secs(t0);
+                StepReport.publish(new StepReport("it-merge", target, seconds,
                         lmdb.addedByClass(), lmdb.rewrittenByClass(), lmdb.clonedByClass(), stored,
-                        days, Map.of(),
+                        days, StepReport.withOther(phases, seconds),
                         Map.of("stopPlacesMergedAway", mergedAway,
                                 "assignmentsRepointed", repointed,
                                 "bindEvents", toolkit.codec.BindEvents.total()),
