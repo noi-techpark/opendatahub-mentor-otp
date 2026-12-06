@@ -114,7 +114,9 @@ public class TestPromSink {
         Check.equals("PUT", seen[0], "a PUT, so the group is replaced");
         Check.equals("/metrics/job/netex_pipeline/stage/at/store/at.lmdb/step/netex-to-db", seen[1],
                 "the group path");
-        Check.that(seen[2].contains("netex_step_duration_seconds 12.500\n"), seen[2]);
+        Check.that(seen[2].contains("netex_step_phase_seconds{phase=\"load\"} 11.250\n"), seen[2]);
+        Check.that(!seen[2].contains("netex_step_duration_seconds"),
+                "the wall time is the phases' sum, not a series of its own: " + seen[2]);
         Check.that(!seen[2].contains("store=") && !seen[2].contains("step="),
                 "the body carries no grouping label; the gateway refuses one that repeats them");
     }
