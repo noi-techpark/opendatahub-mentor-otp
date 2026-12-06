@@ -15,6 +15,7 @@ import noi.netex.model.ObjectFactory;
 import noi.netex.model.Route;
 import toolkit.store.Store;
 import toolkit.store.Stores;
+import toolkit.harness.StepReport;
 import toolkit.store.Txn;
 import toolkit.store.UnresolvedRow;
 import toolkit.test.Check;
@@ -109,6 +110,32 @@ public class TestItMergeDbToDb {
             Check.equals("IT:reg:Quay:1234:b", quayRefBySp.get("IT:reg:StopPlace:1234:b"),
                     "including the qualified one -- not the other source's");
         }
+    }
+
+    /// The merge reports its parts as phases, and they add up to its wall time.
+    public static void testTheMergeTimesItsParts(TestStore ts) throws Exception {
+        Path f1 = ts.buildDbFile("<ServiceFrame id=\"sf\" version=\"1\"><lines>"
+                + "<Line id=\"IT:a:Line:1\" version=\"1\"><Name>L</Name></Line></lines></ServiceFrame>",
+                "p1.mdbx");
+        Path f2 = ts.buildDbFile("<ServiceFrame id=\"sf\" version=\"1\"><lines>"
+                + "<Line id=\"IT:b:Line:1\" version=\"1\"><Name>M</Name></Line></lines></ServiceFrame>",
+                "p2.mdbx");
+        List<StepReport> seen = new ArrayList<>();
+        StepReport.Sink sink = seen::add;
+        StepReport.addSink(sink);
+        try {
+            ItMerge.merge(List.of(f1, f2), ts.tempPath("phases.mdbx"), List.of("a", "b"), true, true,
+                    true, ts.format, true);
+        } finally {
+            StepReport.removeSink(sink);
+        }
+        Map<String, Double> phases = seen.get(0).phases();
+        Check.that(phases.keySet().containsAll(
+                        List.of("clone", "synthesise", "stops", "resolve", "resolveEmbeddings")),
+                "each part is a phase: " + phases);
+        double sum = phases.values().stream().mapToDouble(Double::doubleValue).sum();
+        Check.that(Math.abs(sum - seen.get(0).seconds()) < 0.001,
+                "and they add up to the wall time: " + phases + " vs " + seen.get(0).seconds());
     }
 
     /// The national duplicate-stop merge. Two operators publish the same physical stop under
