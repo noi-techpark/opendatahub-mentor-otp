@@ -144,8 +144,8 @@ public final class PromSink implements StepReport.Sink {
     /// body that repeats them.
     public static String render(StepReport r, Set<String> classes, boolean serviceDays) {
         StringBuilder sb = new StringBuilder();
-        gauge(sb, "netex_step_duration_seconds", "wall time of the toolkit stage");
-        line(sb, "netex_step_duration_seconds", Map.of(), r.seconds());
+        // The phases add up to the stage's wall time (the toolkit reports the rest as `other`), so
+        // the wall time is their sum and is not a series of its own.
         if (!r.phases().isEmpty()) {
             gauge(sb, "netex_step_phase_seconds", "wall time of one named phase of the stage");
             r.phases().forEach((p, s) -> line(sb, "netex_step_phase_seconds", Map.of("phase", p), s));
