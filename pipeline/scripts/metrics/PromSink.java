@@ -17,6 +17,10 @@ package metrics;
 // `metrics.sh prune` drops a group by its stage: a stage the Makefile no longer has, or a step its
 // stage's latest run did not push again.
 //
+// A store whose name goes on past `.lmdb` (it.lmdb.raw, at.lmdb.mentz) is one a later step of its
+// stage reads and replaces. It reports what its steps did and spent, not what it holds: its rows show
+// in the next store's netex_store_objects, and its calendar is the one the stage's own store reports.
+//
 // The classes named are those whose count falling, or falling out of step with its neighbour
 // (PassengerStopAssignment against ScheduledStopPoint, DayTypeAssignment against ServiceJourney),
 // shows a broken feed or a lossy stage.
@@ -159,6 +163,7 @@ public final class PromSink implements StepReport.Sink {
             ops.forEach((op, byClass) -> byClass.forEach((c, n) ->
                     line(sb, "netex_step_objects", labels("op", op, "class", c), n)));
         }
+        if (!finalStore(r.store())) return counts(sb, r);
         Map<String, Long> stored = fold(r.stored(), classes);
         if (!stored.isEmpty()) {
             gauge(sb, "netex_store_objects", "rows the store holds after the stage, by class");
@@ -170,6 +175,17 @@ public final class PromSink implements StepReport.Sink {
             day(sb, "netex_store_service_last_day_seconds",
                     "the last day the store's calendar runs", r.serviceDays().last());
         }
+        return counts(sb, r);
+    }
+
+    /// Whether `store` is one its stage keeps: its name ends in `.lmdb`, once the build's `.tmp`
+    /// is dropped.
+    static boolean finalStore(Path store) {
+        return storeName(store).endsWith(".lmdb");
+    }
+
+    /// `sb` with the step's non-zero counters appended.
+    private static String counts(StringBuilder sb, StepReport r) {
         // A counter at zero is left out: absent reads as zero.
         Map<String, Long> counts = new LinkedHashMap<>();
         r.counts().forEach((k, n) -> { if (n != 0) counts.put(k, n); });

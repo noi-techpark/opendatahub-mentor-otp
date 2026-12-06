@@ -62,6 +62,21 @@ public class TestPromSink {
         Check.that(body.contains("netex_store_objects{class=\"ServiceJourney\"} 120\n"), "the rest stays: " + body);
     }
 
+    /// A store its stage reads and replaces reports what its step did, not what it holds: the
+    /// rows show in the next store's netex_store_objects, and a series per class per intermediate
+    /// store was most of the metric.
+    public static void testAnIntermediateStoreReportsItsStepNotItsContents() {
+        String body = PromSink.render(report(Path.of("it.lmdb.raw")), PromSink.DEFAULT_CLASSES, true);
+        Check.that(!body.contains("netex_store_objects") && !body.contains("netex_store_service_"),
+                "no contents and no calendar: " + body);
+        Check.that(body.contains("netex_step_objects{op=\"added\",class=\"ServiceJourney\"} 120\n")
+                && body.contains("netex_step_peak_rss_bytes") && body.contains("netex_step_count"),
+                "the step's writes, cost and counters stay: " + body);
+        Check.that(PromSink.render(report(Path.of("it.lmdb.tmp")), PromSink.DEFAULT_CLASSES, true)
+                        .contains("netex_store_objects"),
+                "a store built under .tmp is the stage's own");
+    }
+
     public static void testEachFamilyIsDeclaredOnce() {
         String body = PromSink.render(report(Path.of("x.lmdb")), PromSink.DEFAULT_CLASSES, true);
         for (String family : new String[] {"netex_step_objects", "netex_store_objects", "netex_step_count"}) {
