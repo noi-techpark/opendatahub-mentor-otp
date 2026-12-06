@@ -37,6 +37,13 @@ sizes() {
   done
 }
 
+# $1 the peak RSS in kB GNU time wrote for an OTP stage.
+rss() {
+  [ -s "$1" ] || return 0
+  gauge netex_step_peak_rss_bytes
+  echo "netex_step_peak_rss_bytes $(($(tail -n1 "$1") * 1024))"
+}
+
 # $1 group path; the body is on stdin.
 emit() {
   local f="$DIR/${1//\//__}.prom"
@@ -122,6 +129,7 @@ case "$cmd" in
       gauge netex_make_stage_start_timestamp_seconds
       echo "netex_make_stage_start_timestamp_seconds $started"
       sizes "$@"
+      rss "${STATE_DIR:-.}/otp.$stage.rss"
     } | emit "stage/$stage"
     ;;
   fetch)
