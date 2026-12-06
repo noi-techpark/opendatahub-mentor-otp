@@ -575,8 +575,11 @@ SERVE_HEAP   ?= 31G
 # collection in the build log.
 OTP_BUILD_JVM ?= -Xms8G -XX:ObjectAlignmentInBytes=16 -XX:+UseCompactObjectHeaders \
   -XX:MaxGCPauseMillis=500 -Xlog:gc
-# $(1) = -Xmx, $(2) = OTP args. The base dir is the last argument.
-otp_run = $(JAVA) -Xmx$(1) $(3) -jar $(OTP_JAR) $(2) $(OTP_DIR)
+# $(1) = -Xmx, $(2) = OTP args. The base dir is the last argument. GNU time, where installed, writes
+# the process's peak RSS in kB to $(STATE_DIR)/otp.<stage>.rss for the stage's metrics;
+# build-graph.sh replaces otp_run, and its container goes without.
+OTP_TIME ?= $(if $(wildcard /usr/bin/time),/usr/bin/time -f %M -o $(STATE_DIR)/otp.$(METRICS_STAGE).rss)
+otp_run = $(OTP_TIME) $(JAVA) -Xmx$(1) $(3) -jar $(OTP_JAR) $(2) $(OTP_DIR)
 
 EUROPE_URL     ?= https://download.geofabrik.de/europe-latest.osm.pbf
 ELEVATION_URL  ?= https://leonard.io/srtm/srtm_39_03.zip
