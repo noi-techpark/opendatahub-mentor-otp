@@ -6,6 +6,8 @@
 # RUN IT:
 #   metrics.sh stage <stage> <seconds> [<path>...]   a Make stage done: wall time, and the size of
 #                                                    each path that exists (a store, an output)
+#                                                    METRICS_WINDOW_FROM=YYYY-MM-DD: the first
+#                                                    day a service-window clip keeps
 #   metrics.sh fetch <stage> <dest> <mtime-before>   a download done: when, how big, and whether
 #                                                    $(FETCH) replaced the bytes
 #   metrics.sh run <status> <seconds> [<path>...]    the whole build, from run-build.sh
@@ -42,6 +44,13 @@ rss() {
   [ -s "$1" ] || return 0
   gauge netex_step_peak_rss_bytes
   echo "netex_step_peak_rss_bytes $(($(tail -n1 "$1") * 1024))"
+}
+
+# METRICS_WINDOW_FROM as the service-day gauges give a day: its midnight, UTC.
+window() {
+  [ -n "${METRICS_WINDOW_FROM:-}" ] || return 0
+  gauge netex_service_window_from_seconds
+  echo "netex_service_window_from_seconds $(date -u -d "$METRICS_WINDOW_FROM" +%s)"
 }
 
 # $1 group path; the body is on stdin.
@@ -130,6 +139,7 @@ case "$cmd" in
       echo "netex_make_stage_start_timestamp_seconds $started"
       sizes "$@"
       rss "${STATE_DIR:-.}/otp.$stage.rss"
+      window
     } | emit "stage/$stage"
     ;;
   fetch)

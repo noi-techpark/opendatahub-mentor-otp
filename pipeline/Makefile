@@ -737,10 +737,11 @@ endef
 source_stage = $(call stage,$(1),$(2))$(eval METRICS_SOURCE := on)
 #
 # stage_done also reports the stage, with the size of its target when that is a file or a store.
+# $(2), when given, is environment for metrics.sh: see its METRICS_WINDOW_FROM.
 define stage_done
 @s=$$(( $$(date +%s) - $$(cat $(STATE_DIR)/.t.$(1)) )); \
 	echo "=== $$(date '+%F %T') [$(1)] done in $${s}s"; \
-	$(METRICS) stage $(1) $$s $@
+	$(2) $(METRICS) stage $(1) $$s $@
 @rm -f $(STATE_DIR)/.t.$(1)
 endef
 
@@ -1301,7 +1302,7 @@ $(DATA_DIR)/%-win.lmdb: $(DATA_DIR)/%.lmdb $(WINDOW_MARKER) | $(TOOLKIT_JAR)
 	$(call drv,clip-service-window,TIER1) $< $@.tmp --from $(SERVICE_FROM) \
 		--min-kept $(or $(WIN_MIN_KEPT_$*),0)
 	mv $@.tmp $@
-	$(call stage_done,win-$*)
+	$(call stage_done,win-$*,METRICS_WINDOW_FROM=$(SERVICE_FROM))
 
 # One publication_delivery.xml in a zip, one codespace (FTG), no ServiceLinks, and a coordinate on
 # every one of its 2,285 Quays -- so the generic loader with no member filter, and, as in the Swiss
