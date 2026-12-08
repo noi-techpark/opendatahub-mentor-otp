@@ -191,6 +191,47 @@ public class TestItMergeDbToDb {
         }
     }
 
+    /// A referrer of the merged-away stop other than its assignment -- here a SiteConnection whose
+    /// ends name it and its quay -- follows it onto the survivor, and nothing is left unresolved.
+    public static void testOtherReferrersFollowTheMergedAwayStop(TestStore ts) throws Exception {
+        String stop = "<SiteFrame id=\"site\" version=\"1\"><stopPlaces>"
+                + "<StopPlace id=\"IT:reg:StopPlace:%s\" version=\"1\"><Name>Piazza Roma</Name>"
+                + "<Centroid><Location><Latitude>%s</Latitude><Longitude>14.25000</Longitude></Location></Centroid>"
+                + "<quays><Quay id=\"IT:reg:Quay:%1$s\" version=\"1\"/></quays></StopPlace>"
+                + "</stopPlaces></SiteFrame>";
+        String connection = "<ServiceFrame id=\"sfc\" version=\"1\"><connections>"
+                + "<SiteConnection id=\"IT:reg:SiteConnection:1\" version=\"1\">"
+                + "<WalkTransferDuration><DefaultDuration>PT2M</DefaultDuration></WalkTransferDuration>"
+                + "<From><StopPlaceRef ref=\"IT:reg:StopPlace:a\" version=\"1\"/>"
+                + "<QuayRef ref=\"IT:reg:Quay:a\" version=\"1\"/></From>"
+                + "<To><StopPlaceRef ref=\"IT:reg:StopPlace:a\" version=\"1\"/></To>"
+                + "</SiteConnection></connections></ServiceFrame>";
+        Path f1 = ts.buildDbFile(String.format(stop, "a", "40.85000") + connection, "r1.mdbx");
+        Path f2 = ts.buildDbFile(String.format(stop, "b", "40.85005"), "r2.mdbx");
+        Path target = ts.tempPath("merged-referrers.mdbx");
+        ItMerge.merge(List.of(f1, f2), target, List.of("x", "y"), true, true, true, ts.format);
+
+        try (Store db = Stores.open(target, true); Txn txn = db.roTxn()) {
+            List<String> spIds = new ArrayList<>();
+            for (Object o : db.iterOnlyObjects(txn, noi.netex.model.StopPlace.class)) {
+                spIds.add(((noi.netex.model.StopPlace) o).getId());
+            }
+            Check.equals(List.of("IT:reg:StopPlace:b"), spIds, "the larger id survives");
+            for (Object o : db.iterOnlyObjects(txn, noi.netex.model.SiteConnection.class)) {
+                noi.netex.model.SiteConnection sc = (noi.netex.model.SiteConnection) o;
+                Check.equals("IT:reg:StopPlace:b", sc.getFrom().getStopPlaceRef().getValue().getRef(),
+                        "the From end names the survivor");
+                Check.equals("IT:reg:Quay:a", sc.getFrom().getQuayRef().getValue().getRef(),
+                        "and keeps its quay, which moved onto the survivor");
+                Check.equals("IT:reg:StopPlace:b", sc.getTo().getStopPlaceRef().getValue().getRef(),
+                        "so does the To end");
+            }
+            int unresolved = 0;
+            for (UnresolvedRow r : db.iterUnresolved(txn)) unresolved++;
+            Check.equals(0, unresolved, "nothing names the merged-away stop");
+        }
+    }
+
     /// id -> Name for every Line row, asserting one blob per id.
     private static Map<String, String> lineNames(Path dbPath) throws Exception {
         Map<String, String> names = new TreeMap<>();

@@ -291,6 +291,33 @@ public final class XbCalendar {
             return -1;
         }
 
+        /// The latest date, as an epoch day; -1 when empty.
+        public int lastDay() {
+            for (int i = words.length - 1; i >= 0; i--) {
+                if (words[i] != 0) return base + (i << 6) + 63 - Long.numberOfLeadingZeros(words[i]);
+            }
+            return -1;
+        }
+
+        /// The dates from `lo` to `hi`, both inclusive epoch days.
+        public DaySet clip(int lo, int hi) {
+            if (isEmpty() || hi < lo) return EMPTY;
+            int a = Math.max(lo, firstDay());
+            int b = Math.min(hi, lastDay());
+            if (b < a) return EMPTY;
+            StringBuilder bits = new StringBuilder(b - a + 1);
+            for (int d = a; d <= b; d++) bits.append(contains(d) ? '1' : '0');
+            return fromBits(a, bits.toString());
+        }
+
+        /// A `ValidDayBits` string for the days `from` to `to`, both inclusive epoch days: bit *i*
+        /// is `from + i`.
+        public String toBits(int from, int to) {
+            StringBuilder bits = new StringBuilder(Math.max(0, to - from + 1));
+            for (int d = from; d <= to; d++) bits.append(contains(d) ? '1' : '0');
+            return bits.toString();
+        }
+
         public DaySet intersect(DaySet other) {
             if (isEmpty() || other.isEmpty()) return EMPTY;
             int lo = Math.max(base, other.base);
