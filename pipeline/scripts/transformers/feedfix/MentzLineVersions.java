@@ -43,8 +43,6 @@ import noi.netex.model.ServiceJourneyPattern;
 import noi.netex.model.UicOperatingPeriod;
 import noi.netex.model.ValidBetween;
 import noi.netex.time.XmlDateTime;
-import toolkit.graph.Csr;
-import toolkit.keycodec.NulKeyCodec;
 import toolkit.store.ObjectRow;
 import toolkit.store.Store;
 import toolkit.store.Txn;
@@ -63,7 +61,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 
 public class MentzLineVersions {
 
@@ -217,7 +214,7 @@ public class MentzLineVersions {
         // Seeded from the journeys only. A meeting is in `skip` — so the peel counts it as gone
         // when it weighs a referrer — but it is not walked from: its targets are journeys, and a
         // journey with no referrer is an ordinary journey.
-        peelOrphans(db, txn, seeds, skip);
+        OrphanPeel.peel(db, txn, seeds, skip, PEELABLE, "mentz");
         return skip;
     }
 
@@ -232,60 +229,6 @@ public class MentzLineVersions {
     /// number rather than as a silent deletion.
     private static final Set<String> PEELABLE = Set.of(
             "ServiceJourneyPattern", "Route", "Line", "ServiceLink", "DestinationDisplay");
-    /// Transitive orphan peel: an object every one of whose referrers is being dropped had exactly
-    /// one reason to exist and no longer has it.
-    ///
-    /// A pattern whose last journey went is an OTP `ServiceJourneyPatternIsEmpty`, and the export
-    /// enumerates the pattern class map rather than walking journeys, so an unreferenced one does
-    /// reach the graph build. Measured on the 2026-09-07 corpus: 6,119 patterns, 837 routes, 99
-    /// lines, 21 links, 2 displays.
-    ///
-    /// It only ever removes an object that had a referrer, so the feed's own orphans are untouched.
-    /// Reads the inverse half of the store's CSR, ~30 bytes per edge (18.2 M edges on the merged
-    /// Austrian store), built once and held for the clone that follows.
-    private static void peelOrphans(Store db, Txn txn, LongArrayList seeds, LongOpenHashSet drop) {
-        Csr g = db.csr(txn);
-        Set<Integer> peelable = new HashSet<>();
-        for (Class<?> c : db.dbNames(txn)) {
-            if (PEELABLE.contains(c.getSimpleName())) peelable.add(db.classIdxInt(c));
-        }
-        Map<String, Long> peeled = new TreeMap<>();
-        Map<String, Long> kept = new TreeMap<>();
-        LongArrayList work = seeds;
-        while (!work.isEmpty()) {
-            LongArrayList next = new LongArrayList();
-            for (long k : work) {
-                int i = Arrays.binarySearch(g.nodes, k);
-                if (i < 0) continue;   // no outward edge at all
-                for (long e = g.fwdOff[i]; e < g.fwdOff[i + 1]; e++) {
-                    long t = g.fwdKeys[(int) e];
-                    if (drop.contains(t)) continue;
-                    int ti = Arrays.binarySearch(g.nodes, t);
-                    // t is an edge target, so it is in the node table and has >= 1 referrer; the
-                    // "had a reason to exist" half of the rule needs no separate test.
-                    boolean orphaned = true;
-                    for (long r = g.invOff[ti]; r < g.invOff[ti + 1] && orphaned; r++) {
-                        orphaned = drop.contains(g.invKeys[(int) r]);
-                    }
-                    if (!orphaned) continue;
-                    Class<?> c = db.classForIdx(NulKeyCodec.fullKeyClassIdx(t));
-                    String name = c == null ? "?" : c.getSimpleName();
-                    if (c == null || !peelable.contains(NulKeyCodec.fullKeyClassIdx(t))) {
-                        kept.merge(name, 1L, Long::sum);
-                        continue;
-                    }
-                    drop.add(t);
-                    next.add(t);
-                    peeled.merge(name, 1L, Long::sum);
-                }
-            }
-            work = next;
-        }
-        if (!peeled.isEmpty()) Log.info("[mentz] peeled %s left unreferenced by the drop", peeled);
-        if (!kept.isEmpty()) {
-            Log.warn("[mentz] %s are now unreferenced but are not peelable classes, and stay", kept);
-        }
-    }
 
     /// True when the ref names a journey this pass dropped. A null ref is not one.
     private static boolean namesDropped(JourneyRefStructure ref, Set<String> droppedIds) {

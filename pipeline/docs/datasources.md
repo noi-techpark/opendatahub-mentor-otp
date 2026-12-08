@@ -5,10 +5,10 @@
 | Italian NAP — RAP   | [CCISS NAP][nap-catalog] (`cciss.it/nap/mmtis`)               | NeTEx `.xml.gz`        |   232 | `input/it-rap-*.xml.gz` · `make download-rap`                | catalogue upload date     |
 | Italian NAP — OAP   | [Trenitalia][nap-oap], via CCISS — [asset `1080596`][1080596] | NeTEx `.xml.gz`        |     1 | `input/trenitalia-netex.xml.gz` · `make download-trenitalia` | catalogue upload date     |
 | Italian NAP — OAP   | [Italo][nap-italo], via CCISS — [asset `1814124`][1814124]    | NeTEx `.xml.gz`        |     1 | `input/it-oap-italo-1814124.xml.gz` · `make download-oap`    | catalogue upload date     |
-| STA — South Tyrol   | [STA Alto Adige][sta], anonymous FTP                          | NeTEx EPIP zip (Mentz) |     1 | `input/sta.netex.zip` · `make download-sta`                  | FTP `MDTM`                |
-| Switzerland         | [opentransportdata.swiss (SKI+)][swiss]                       | NeTEx zip              |     1 | `input/swiss-netex.zip` · `make download-swiss`              | `ETag`                    |
+| STA — South Tyrol   | [STA Alto Adige][sta], anonymous FTP                          | NeTEx EPIP zip (Mentz) |     1 | `input/sta-<year>.netex.zip` · `make download-sta`           | FTP `MDTM`                |
+| Switzerland         | [opentransportdata.swiss (SKI+)][swiss]                       | NeTEx zip              |     1 | `input/swiss-netex-<year>.zip` · `make download-swiss`       | `ETag`                    |
 | FlixBus             | [opentransportdata.swiss (SKI+)][fernbus]                     | NeTEx EPIP zip         |     1 | `input/flixbus-netex.zip` · `make download-flixbus`          | `ETag`                    |
-| Austria             | [Mobilitätsverbünde Österreich (DBP)][dbp]                    | NeTEx zip (Mentz)      |     9 | `input/austria-*-netex.zip` · `make download-austria`        | API data set version      |
+| Austria             | [Mobilitätsverbünde Österreich (DBP)][dbp]                    | NeTEx zip (Mentz)      |     9 | `input/austria-*-<year>-netex.zip` · `make download-austria` | API data set version      |
 | Street network      | [Geofabrik `europe-latest`][geofabrik]                        | OSM PBF                |     1 | `input/europe.osm.pbf` · `make download-osm`                 | `ETag`                    |
 | Elevation           | [`leonard.io/srtm` tile `39_03`][srtm]                        | SRTM GeoTIFF in a zip  |     1 | `input/srtm_39_03.zip`                                       | `ETag`                    |
 | Parking             | [NOI Open Data Hub (Transmodel API)][transmodel]              | NeTEx XML              |     1 | `input/parking-netex.xml` · `make download-parking`          | nothing — unconditional   |
@@ -34,11 +34,57 @@ the file. `make download-parking` replaces `input/parking-netex.xml` and rebuild
 run; the zip is a prerequisite of `graph/graph-<id>.obj`, so the next `make graph` rebuilds the transit
 layer with it.
 
+## Timetable years and the service window
+
+Switzerland, Austria and STA publish per timetable year, and a year runs from the December
+changeover — the Sunday after the second Saturday — to the next. Trenitalia does not: asset
+`1080596` is one rolling file, re-uploaded in place, and the upload of 2026-11-30 ran from
+2026-11-28 to 2027-06-12 with the June half of the year still to come. The Italian RAP feeds and
+Italo are rolling or calendar-year files too.
+
+The pipeline loads one year or two. `TIMETABLE_YEARS` defaults to every year whose span — its
+changeover to the day before the next — meets the service window, which puts two years in a run
+from about nine weeks before a changeover to a week after it. `CH_YEARS`, `AT_YEARS`
+and `STA_YEARS` override it per source. Every year is downloaded, and a year a publisher has not put
+out yet fails its download alone; the build loads the years whose inputs are all in `input/`, and
+fails only when a source has none. Each year is loaded on its own, clipped, and the two merged;
+two years never share a load, because they reuse ids with different content:
+
+| export | ids shared between 2026 and 2027                                                                                     |
+|--------|----------------------------------------------------------------------------------------------------------------------|
+| Swiss  | `AvailabilityCondition`, `Line`, `PassengerStopAssignment` with different content; `StopPlace`, `ScheduledStopPoint` and `Operator` mostly identical; no `ServiceJourney` |
+| Mentz  | `ServiceJourney`, `DayType`, `DayTypeAssignment`, `UicOperatingPeriod` keep their ids and change their day bits; `Line` and `ServiceJourneyPattern` carry the year in theirs |
+
+The year the run's anchor day falls in keeps the published ids, the ones a realtime feed names; the
+merge qualifies the other year's colliding ids as `<id>:<year>`, so each year's journeys stay on
+that year's calendars, and folds a station both years publish into one stop. It refuses two years
+that share a service day; measured on the Swiss exports of 2026-12-02, 2026 ends on 2026-12-12 and
+2027 starts on 2026-12-13.
+
+The portals differ in what they offer around a changeover:
+
+- The Swiss portal keeps a dataset per year, `timetablenetex_<year>`, each with its own permalink.
+- DBP listed only 2027 as an active version of all nine data sets on 2026-12-04, while
+  `/data-sets/<id>/2026/file` still served that day's 2026 export. A year the portal no longer lists
+  has no version to validate against, so it is fetched whole on every refresh.
+- STA files a year under `netex/<year>/plan/EU_profil/`. On 2026-12-05 the 2027 directory held
+  nothing but an empty `daily/`; until it is filled, the 2027 download fails and STA loads 2026
+  alone.
+
+Every feed then loses its past: it is clipped to start at `SERVICE_FROM`, by default seven days
+before the run's day (`SERVICE_PAST=P7D`, `SERVICE_ANCHOR` = today). Nothing a feed publishes ahead
+is dropped. Journeys whose every day is before it are dropped with whatever only they kept —
+patterns, routes, lines, calendars, meetings — and the calendars that stay lose their past days.
+Which years are loaded is decided over `SERVICE_FROM` to `TIMETABLE_LOOKAHEAD` (`P2M`) after the
+run's day, so the next year's export is asked for only once the changeover is that near. A feed
+that has run out shows up as a clip that keeps nothing: on 2026-12-05 FlixBus's export ended on
+2026-11-10 and Lazio's `OP1` on 2026-10-05.
+
 [nap-catalog]: https://www.cciss.it/nap/mmtis/public/en/catalog/Organisation
 [nap-oap]: https://www.cciss.it/nap/mmtis/public/en/catalog/Organisation/1077484
 [nap-italo]: https://www.cciss.it/nap/mmtis/public/en/catalog/Organisation/1813930
 [sta]: https://www.sta.bz.it/
-[swiss]: https://data.opentransportdata.swiss/dataset/timetablenetex_2026
+[swiss]: https://data.opentransportdata.swiss/dataset/timetablenetex_2027
 [fernbus]: https://data.opentransportdata.swiss/en/dataset/netex-fernbus
 [dbp]: https://data.mobilitaetsverbuende.at/
 [geofabrik]: https://download.geofabrik.de/europe.html
@@ -224,6 +270,7 @@ profile.
 [158094]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158094
 [158131]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158131
 [158168]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158168
+[158214]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158214
 [158245]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158245
 [158282]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158282
 [158319]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158319
@@ -245,6 +292,7 @@ profile.
 [159021]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/159021
 [159058]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/159058
 [159095]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/159095
+[159760]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/159760
 [159777]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/159777
 [159913]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/159913
 [181861]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/181861
@@ -267,7 +315,6 @@ profile.
 [266895]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/266895
 [266948]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/266948
 [277388]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/277388
-[158214]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/158214
 [295983]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/295983
 [296216]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/296216
 [302956]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/302956
@@ -289,7 +336,6 @@ profile.
 [389249]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/389249
 [395576]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/395576
 [396875]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/396875
-[159760]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/159760
 [396892]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/396892
 [396909]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/396909
 [396926]: https://www.cciss.it/nap/mmtis/public/en/catalog/Asset/396926
