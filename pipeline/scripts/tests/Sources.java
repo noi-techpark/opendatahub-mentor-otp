@@ -17,7 +17,8 @@ public final class Sources {
 
     /// The trees a fix -- or a knob -- can land in.
     public static final List<String> ROOTS = List.of(
-            "scripts/transformers", "scripts/conv", "scripts/fix", "scripts/tests");
+            "scripts/transformers", "scripts/conv", "scripts/fix", "scripts/tests",
+            "scripts/metrics");
 
     /// Same locator idiom AllTests.sourceDir() uses: the property, then the launched file, then cwd.
     public static Path root() {

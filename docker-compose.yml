@@ -122,6 +122,11 @@ services:
     depends_on:
       - otp
 
+  pushgateway:
+    image: docker.io/prom/pushgateway:v1.11.0
+    ports:
+      - "9091:9091"
+
 volumes:
   prometheus:
   carsharing-gbfs:

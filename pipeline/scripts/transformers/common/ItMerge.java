@@ -37,6 +37,7 @@ import noi.netex.model.StopPlace;
 import noi.netex.model.VersionOfObjectRefStructure;
 import noi.netex.text.Mls;
 import toolkit.harness.CloneSupport;
+import toolkit.harness.StepReport;
 import toolkit.keycodec.NulKeyCodec;
 import toolkit.model.RecursiveAttributes;
 import toolkit.store.IdRow;
@@ -271,6 +272,9 @@ public class ItMerge {
             throws Exception {
         if (tags == null) tags = new ArrayList<>(Collections.nCopies(sources.size(), (String) null));
         if (tags.size() != sources.size()) throw new IllegalArgumentException("tags must match sources 1:1");
+        long t0 = System.nanoTime();
+        long mergedAway = 0;
+        long repointed = 0;
 
         List<StopPlace> stopBuf = new ArrayList<>();              // buffered StopPlaces (post-remap)
         List<PassengerStopAssignment> psaBuf = new ArrayList<>(); // buffered PSAs (post-remap)
@@ -422,6 +426,10 @@ public class ItMerge {
                 }
             }
 
+            Map<String, Double> phases = new LinkedHashMap<>();
+            phases.put("clone", Log.secs(t0));
+            long tp = System.nanoTime();
+
             // Synthesise the missing stops BEFORE the consolidation, over the whole merged corpus,
             // and not per operator: the ids it derives are pure string substitutions on a
             // ScheduledStopPoint id, so they are unique exactly when the SSP ids are, which is only
@@ -463,6 +471,8 @@ public class ItMerge {
                 // normalize-it-ids corrects from epd:IT:ITI3 to IT:ITI3 at load.
                 ScheduledStopPoints.backfillQuaysForAssignedSsps(
                         stopBuf, psaBuf, ssps, ScheduledStopPoints::isRapCodespace);
+                phases.put("synthesise", Log.secs(tp));
+                tp = System.nanoTime();
             }
 
             // The consolidation is optional; the emit is not. Whatever was held back from the clone
@@ -476,6 +486,8 @@ public class ItMerge {
                 } else {
                     plan = ScheduledStopPoints.planStopplaceMerge(stopBuf, psaBuf);
                 }
+                mergedAway = plan.dropped().size();
+                repointed = plan.repointed().size();
                 if (consolidateStops) {
                     Log.info("[it-merge] stop consolidation: %d of %d StopPlaces merged away "
                             + "into %d survivors, %d assignments re-pointed",
@@ -498,6 +510,8 @@ public class ItMerge {
                     tdb.insertAnyObjects(wtx, psaGen);
                     wtx.commit();
                 }
+                phases.put("stops", Log.secs(tp));
+                tp = System.nanoTime();
             }
 
             // wire cross-source references (each source loaded them as unresolved) and rebuild
@@ -510,10 +524,32 @@ public class ItMerge {
                 Log.info("[it-merge] all sources blob-repaired -- target inherits the marker; "
                         + "resolve() skips the full sweep");
             }
+            tp = System.nanoTime();
             tdb.resolve();
+            phases.put("resolve", Log.secs(tp));
+            tp = System.nanoTime();
             tdb.resolveEmbeddings();
+            phases.put("resolveEmbeddings", Log.secs(tp));
             Log.info("[it-merge] done: merged %d databases into %s", sources.size(), target);
             toolkit.codec.BindEvents.report("it-merge");
+            // Outside the harness, so it reports for itself what Harness.finish would.
+            if (tdb instanceof toolkit.store.AbstractLmdbStore lmdb) {
+                Map<String, Long> stored;
+                toolkit.store.ServiceDays days;
+                try (Txn rtx = tdb.roTxn()) {
+                    stored = lmdb.storedByClass(rtx);
+                    days = toolkit.store.ServiceDays.of(tdb, rtx);
+                }
+                long rss = Log.peakRssKb();
+                double seconds = Log.secs(t0);
+                StepReport.publish(new StepReport("it-merge", target, seconds,
+                        lmdb.addedByClass(), lmdb.rewrittenByClass(), lmdb.clonedByClass(), stored,
+                        days, StepReport.withOther(phases, seconds),
+                        Map.of("stopPlacesMergedAway", mergedAway,
+                                "assignmentsRepointed", repointed,
+                                "bindEvents", toolkit.codec.BindEvents.total()),
+                        rss < 0 ? -1 : rss * 1024, Runtime.getRuntime().maxMemory()));
+            }
         }
     }
 
