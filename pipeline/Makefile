@@ -48,7 +48,7 @@ JAVA_CP := $(TOOLKIT_JAR)
 # jar built by hand.
 TOOLKIT_REPO    ?= flaktack/netex-toolkit
 TOOLKIT_ASSET   ?= netex-toolkit-shaded.jar
-TOOLKIT_VERSION ?= v0.0.6
+TOOLKIT_VERSION ?= v0.0.7
 TOOLKIT_JAR_URL ?= https://github.com/$(TOOLKIT_REPO)/releases/$(if $(filter latest,$(TOOLKIT_VERSION)),latest/download,download/$(TOOLKIT_VERSION))/$(TOOLKIT_ASSET)
 
 # Per-stage heaps, measured rather than chosen. Measure before lowering one: `make netex
@@ -67,6 +67,7 @@ XMX_FEED     ?= 4g
 XMX_TIER1    ?= 10g
 XMX_MENTZ    ?= 20g
 XMX_MERGE    ?= 2g
+XMX_YEAR_MERGE ?= 10g
 XMX_NATIONAL ?= 10g
 XMX_EPIP_COUNTRY ?= 16g
 XMX_EPIP_MERGE ?= 8g
@@ -82,6 +83,7 @@ XMX_EXPORT   ?= 12g
 JDRV_netex-to-db                = conv/NetexToDb.java
 JDRV_it-rap-db-to-db            = conv/ItRapDbToDb.java
 JDRV_it-merge-db-to-db          = conv/ItMergeDbToDb.java
+JDRV_year-merge-db-to-db        = conv/YearMergeDbToDb.java
 JDRV_obb-to-db                  = conv/ObbToDb.java
 JDRV_swiss-to-db                = conv/SwissToDb.java
 JDRV_trenitalia-db-to-db        = conv/TrenitaliaDbToDb.java
@@ -99,6 +101,7 @@ JDRV_sanitize-stop-assignments   = fix/SanitizeStopAssignments.java
 JDRV_fix-itc-trailing-link       = fix/FixItcTrailingLink.java
 JDRV_stitch-split-journeys       = fix/StitchSplitJourneys.java
 JDRV_flatten-wrapped-names       = fix/FlattenWrappedNames.java
+JDRV_clip-service-window         = fix/ClipServiceWindow.java
 JDRV_align-italo-stop-names      = fix/AlignItaloStopNames.java
 JDRV_sort-italo-sequences        = fix/SortItaloSequences.java
 JDRV_bind-quayless-assignments   = fix/BindQuaylessAssignments.java
@@ -169,10 +172,72 @@ drv = $(JAVA) -Xmx$(XMX_$(2)) $(JVM) $(METRICS_JVM) $(JOPTS_$(1)) -cp "$(JAVA_CP
 # number counts courses within a day rather than naming a service. Those take no code.
 JOURNEY_CODE_CATEGORIES ?= at:obb:TypeOfProductCategory:SEV:,at:oov:TypeOfProductCategory:SEV:
 
+# ---- service window ----------------------------------------------------------------------------
+# Every feed is clipped to start at SERVICE_FROM before the consolidation -- see the
+# $(DATA_DIR)/%-win.lmdb rule. Only the past goes: whatever a feed publishes ahead is kept. The
+# offset is an ISO-8601 period (PnYnMnWnD, any of the parts).
+#
+# The date is computed once, from SERVICE_ANCHOR (today), and exported, so every stage of one run
+# and every sub-make agree on it. Pin SERVICE_ANCHOR to reproduce a run; set SERVICE_FROM to
+# override the date outright, or to 1970-01-01 to keep everything.
+SERVICE_PAST       ?= P7D
+# The slack day covers a run that crosses midnight.
+SERVICE_SLACK_DAYS ?= 1
+# $(call iso_period,<period>,<sign>): the period as `date -d` offsets, each part signed; empty when
+# it is not one.
+iso_period = $(shell echo '$(1)' | sed -nE '/^P([0-9]+Y)?([0-9]+M)?([0-9]+W)?([0-9]+D)?$$/!d; /^P$$/d; \
+	s/^P//; s/([0-9]+)Y/ $(2)\1 years/; s/([0-9]+)M/ $(2)\1 months/; s/([0-9]+)W/ $(2)\1 weeks/; \
+	s/([0-9]+)D/ $(2)\1 days/; s/^ //; p')
+ifeq ($(origin SERVICE_ANCHOR),undefined)
+SERVICE_ANCHOR := $(shell date +%F)
+endif
+ifeq ($(origin SERVICE_FROM),undefined)
+SERVICE_FROM := $(shell date -d '$(SERVICE_ANCHOR) $(call iso_period,$(SERVICE_PAST),-)' +%F)
+endif
+export SERVICE_ANCHOR SERVICE_FROM
+$(if $(call iso_period,$(SERVICE_PAST),-),,$(error SERVICE_PAST=$(SERVICE_PAST) is not an ISO-8601 period such as P7D))
+$(if $(SERVICE_FROM),,$(error the service window did not resolve: SERVICE_ANCHOR=$(SERVICE_ANCHOR)))
+
+# The marker is named by the resolved date, so it moves every day, and with it every clip and
+# everything after them: a feed whose input never changes is clipped again too.
+WINDOW_MARKER := $(STATE_DIR)/.window.$(SERVICE_FROM)
+
+# ---- timetable years -------------------------------------------------------------------------
+# The Swiss, Austrian and STA exports are published per timetable year, which runs from the
+# December changeover -- the Sunday after the second Saturday, so the 9th to the 15th -- to the
+# day before the next. A year is tried when that span meets [SERVICE_FROM, SERVICE_ANCHOR +
+# TIMETABLE_LOOKAHEAD], so two are tried only around a changeover. Each year is loaded on its own
+# and the two are merged; see $(year_stores).
+#
+# Override per source: CH_YEARS=2027, or AT_YEARS="2026 2027". One year or two, two consecutive.
+# These are the years downloaded; a year the publisher has not put out yet fails its download
+# alone. The years loaded follow from what input/ holds, below the source names.
+TIMETABLE_LOOKAHEAD ?= P2M
+$(if $(call iso_period,$(TIMETABLE_LOOKAHEAD),+),,$(error TIMETABLE_LOOKAHEAD=$(TIMETABLE_LOOKAHEAD) is not an ISO-8601 period such as P2M))
+ifeq ($(origin TIMETABLE_YEARS),undefined)
+TIMETABLE_YEARS := $(shell f='$(SERVICE_FROM)'; \
+	t=$$(date -d '$(SERVICE_ANCHOR) $(call iso_period,$(TIMETABLE_LOOKAHEAD),+) +$(SERVICE_SLACK_DAYS) days' +%F); \
+	co() { u=$$(date -d "$$1-12-01" +%u); printf '%s-12-%02d' $$1 $$(( 9 + (13 - u) % 7 )); }; \
+	for y in $$(seq $${f%%-*} $$(( $${t%%-*} + 1 ))); do \
+	  [ "$$(co $$((y - 1)))" \> "$$t" ] || [ ! "$$(co $$y)" \> "$$f" ] || printf '%s ' $$y; done)
+endif
+CH_YEARS  ?= $(TIMETABLE_YEARS)
+AT_YEARS  ?= $(TIMETABLE_YEARS)
+STA_YEARS ?= $(TIMETABLE_YEARS)
+check_years = $(if $(filter 1 2,$(words $(2))),,$(error $(1)="$(2)": one timetable year or two))$(if \
+	$(word 2,$(2)),$(if $(filter $(word 2,$(2)),$(shell echo $$(( $(word 1,$(2)) + 1 )))),,$(error \
+	$(1)="$(2)": two years must be consecutive, earlier first)))
+$(call check_years,CH_YEARS,$(CH_YEARS))
+$(call check_years,AT_YEARS,$(AT_YEARS))
+$(call check_years,STA_YEARS,$(STA_YEARS))
+# One marker per source whose name is its year set, one-year runs included, so that a change of
+# years rebuilds the store even when the remaining year's input is older than it.
+years_marker = $(STATE_DIR)/.years.$(1).$(subst $(space),-,$(strip $(2)))
+
 # ---- sources ---------------------------------------------------------------------------------
 # Swiss CKAN is per timetable year; /permalink redirects to the most recent export. The Austrian
 # portal (DBP) is OAuth-protected: swap the login for a bearer token, then pull the file.
-SWISS_PERMALINK  ?= https://data.opentransportdata.swiss/dataset/timetablenetex_2026/permalink
+swiss_url = https://data.opentransportdata.swiss/dataset/timetablenetex_$(1)/permalink
 # The same portal publishes FlixBus, on the same /permalink mechanism. The dataset also carries
 # BlaBlaCar Bus and the permalink is dataset-wide, so the served Content-Disposition filename --
 # epip_netex_flixbus_<date>.zip -- is what says which publisher arrived; the URL does not.
@@ -183,8 +248,8 @@ TRENITALIA_ASSET ?= 1080596
 TRENITALIA_URL   ?= $(call RAP_URL,$(TRENITALIA_ASSET))
 MV_TOKEN_URL    ?= https://user.mobilitaetsverbuende.at/auth/realms/dbp-public/protocol/openid-connect/token
 MV_CLIENT_ID    ?= dbp-public-ui
-MV_YEAR         ?= 2026
-MV_FILE_URL      = https://data.mobilitaetsverbuende.at/api/public/v1/data-sets/$(1)/$(MV_YEAR)/file
+# $(call MV_FILE_URL,<data-set id>,<year>)
+MV_FILE_URL      = https://data.mobilitaetsverbuende.at/api/public/v1/data-sets/$(1)/$(2)/file
 RAP_URL          = https://www.cciss.it/nap/mmtis/public/api/v1/download/blob/Asset/$(1)/checkedResource
 
 # The 9 Austrian NeTEx data sets (<name>:<DBP data-set id>), all MENTZ exports for conv.obb_to_db.
@@ -215,13 +280,50 @@ FETCH := $(SCRIPTS)/fetch.sh
 # Publisher versions for the cciss NAP and the Austrian DBP portal, whose hosts answer a conditional
 # request with the whole body. $(FETCH) takes what this prints as an opaque --validator token.
 FEEDVER := $(SCRIPTS)/feed-version.sh
-export CURL STATE_DIR MV_YEAR
+export CURL STATE_DIR
 
+# The year-bound inputs carry their year in the name: $(call ch_src,<year>), $(call sta_src,<year>),
+# $(call at_zip,<Verbund>,<year>), and $(call at_zips,<year>) for all of one year.
 IT_SRC   := $(INPUT_DIR)/trenitalia-netex.xml.gz
-CH_SRC   := $(INPUT_DIR)/swiss-netex.zip
-STA_SRC  := $(INPUT_DIR)/sta.netex.zip
+ch_src    = $(INPUT_DIR)/swiss-netex-$(1).zip
+sta_src   = $(INPUT_DIR)/sta-$(1).netex.zip
+at_zip    = $(INPUT_DIR)/austria-$(1)-$(2)-netex.zip
+at_zips   = $(foreach n,$(AT_NAMES),$(call at_zip,$(n),$(1)))
+CH_SRCS  := $(foreach y,$(CH_YEARS),$(call ch_src,$(y)))
+STA_SRCS := $(foreach y,$(STA_YEARS),$(call sta_src,$(y)))
+AT_ZIPS  := $(foreach y,$(AT_YEARS),$(call at_zips,$(y)))
+
+# The years each source loads: those of its *_YEARS whose inputs are all in input/. A year the
+# publisher has not put out yet, or one with a Verbund missing, is left out and the build goes on.
+# When no year is complete, every year in *_YEARS stays: its file rules then fetch what is missing,
+# and a source with no data for any year fails the build there.
+#
+# A left-out year is reported on stderr: build-graph.sh reads `make print-TOOLKIT_VERSION` off
+# stdout.
+complete_years = $(strip $(foreach y,$(2),$(if $(strip $(foreach f,$(call $(1),$(y)),$(if $(wildcard $(f)),,x))),,$(y))))
+load_years = $(call load_years_of,$(1),$(3),$(call complete_years,$(2),$(3)))
+load_years_of = $(or $(3),$(2))$(if $(and $(3),$(filter-out $(3),$(2))),$(warning \
+	$(1): no complete input for $(filter-out $(3),$(2)); loading $(3) only))
+CH_LOAD  := $(call load_years,CH_YEARS,ch_src,$(CH_YEARS))
+AT_LOAD  := $(call load_years,AT_YEARS,at_zips,$(AT_YEARS))
+STA_LOAD := $(call load_years,STA_YEARS,sta_src,$(STA_YEARS))
 FLIX_SRC := $(INPUT_DIR)/flixbus-netex.zip
-AT_ZIPS  := $(foreach n,$(AT_NAMES),$(INPUT_DIR)/austria-$(n)-netex.zip)
+
+# Earlier releases named these inputs without a year, and they held the 2026 editions. Where the
+# per-year name is still missing, such an input is adopted -- renamed, with its validator -- so a
+# publisher that is down at the upgrade does not stop the first build.
+define adopt_input
+$(if $(and $(wildcard $(1)),$(if $(wildcard $(2)),,y)),$(eval $(call adopt_rule,$(1),$(2))))
+endef
+define adopt_rule
+$(2): $(1) | $$(STATE_DIR)
+	mv $$< $$@
+	if [ -f $$(STATE_DIR)/.validator.$$(notdir $$<) ]; then \
+	  mv $$(STATE_DIR)/.validator.$$(notdir $$<) $$(STATE_DIR)/.validator.$$(notdir $$@); fi
+endef
+$(call adopt_input,$(INPUT_DIR)/swiss-netex.zip,$(call ch_src,2026))
+$(call adopt_input,$(INPUT_DIR)/sta.netex.zip,$(call sta_src,2026))
+$(foreach n,$(AT_NAMES),$(call adopt_input,$(INPUT_DIR)/austria-$(n)-netex.zip,$(call at_zip,$(n),2026)))
 
 # it.lmdb is the national Italian db: the RAP region dbs + Trenitalia + STA, consolidated.
 IT_DB   := $(DATA_DIR)/it.lmdb
@@ -259,7 +361,7 @@ EPIP_DB := $(DATA_DIR)/epip.lmdb
 # what then gates cons-split, rather than it-national. Three things hold it, and all three are
 # needed -- the order here, plus:
 #   - $(AT_DB) inlines the Verbund merge instead of depending on a separate at-merge target, so
-#     at.lmdb is runnable at t=0 rather than at t=300 s. See the note on that rule.
+#     at.lmdb is runnable at t=0 rather than at t=300 s. See the note on at_chain.
 #   - $(IT_DB) lists $(IT2_DB) and $(STA_DB) before $(RAP_REGIONDBS), so make descends into the two
 #     stages whose sources already exist before it enumerates the RAPs. See the note on that rule.
 # Check all three at once after a run: the at, trenitalia and sta-db banners must carry a timestamp
@@ -284,8 +386,12 @@ XB_DB   := $(DATA_DIR)/epip-xb.lmdb
 # The 9 Verbund zips are merged into one archive and loaded as a single run, so the 1,525 border
 # StopPlaces published by several Verbünde get their quays unioned instead of first-wins-merged.
 AT_DB   := $(DATA_DIR)/at.lmdb
-AT_MERGED_ZIP := $(DATA_DIR)/austria-merged-netex.zip
-FEED_DBS := $(AT_DB) $(CH_DB) $(IT_DB) $(FLIX_DB)
+# One year's Verbund zips merged into one, beside the store it loads into: at-merged-netex.zip
+# for at.lmdb, at-<year>-merged-netex.zip for each year's store of a two-year run.
+at_merged_zip = $(basename $(1))-merged-netex.zip
+AT_MERGED_ZIPS = $(DATA_DIR)/at*-merged-netex.zip
+# What the consolidation reads: each feed's store clipped to the service window.
+FEED_DBS := $(foreach f,$(FEEDS),$(DATA_DIR)/$(f)-win.lmdb)
 
 # ---- Italian RAP feeds (cciss NAP), per region: <operator>:<cciss-assetId> --------------------
 # Per operator: fetch -> load -> it_rap; per region: one consolidating merge. Operator names reach
@@ -293,7 +399,7 @@ FEED_DBS := $(AT_DB) $(CH_DB) $(IT_DB) $(FLIX_DB)
 #
 # Bolzano is absent deliberately, as a whole region rather than one operator because the province
 # registered exactly one asset. `IT-ITH1:2219` is the STA feed republished under `IT:ITH1:` -- same
-# MENTZ export, same `it:apb:Operator:` ids, journeys sharing an exact local id with $(STA_SRC) --
+# MENTZ export, same `it:apb:Operator:` ids, journeys sharing an exact local id with $(STA_SRCS) --
 # one timetable year stale (frames `.25a` against STA's `.26a`), and carrying no rail and none of
 # the cable cars. The STA chain below is authoritative for South Tyrol; do not re-add the asset
 # without checking it has moved to `.26a`, and prefer STA even then -- daily FTP cadence, and it has
@@ -317,7 +423,9 @@ FEED_DBS := $(AT_DB) $(CH_DB) $(IT_DB) $(FLIX_DB)
 # Screen on how many of a feed's own operating periods cover the day. The upload date moves with
 # the file: veneto IT-ITH3-DOLOMITIBUS:1650019 was re-uploaded 2026-09-24 carrying a timetable
 # that ran 2025-10-01 to 2025-11-30. The same count catches a source publishing ahead -- campania
-# IT-ITF3-BUSITALIA_CAMPANIA:246752 was valid for October 2026 alone, `exp` until 2026-10-01.
+# IT-ITF3-BUSITALIA_CAMPANIA's level-2 asset 246752 was valid for October 2026 alone, `exp` until
+# 2026-10-01. It publishes a month or so at a time, and in December the level-2 file still held
+# November while level 1, 159760, ran from 2026-12-01 to 2027-01-06.
 #
 # A source registers at up to four NeTEx levels and the level carrying the live timetable moves.
 # friuli IT-ITH4-TPLFVG published at level 1 through 2026-08-31, republished at level 2 under a new
@@ -357,7 +465,7 @@ RAP_aosta := IT-ITC2-VAL:1425976
 RAP_calabria := $(addprefix AZ-0,03:1513215 06:1513232 08:1513178 09:1513161 10:1513144 \
   12:1513121 16:1513090 18:1513084 20:1513107 23:1513249 27:1512973)
 RAP_campania := $(addprefix IT-ITF3-,AIR:277388 ALILAURO:1075683 ANM_GOM_FER:647983 \
-  ATC_CE:415981 BUSITALIA_CAMPANIA:246752 COSAT:159913 EAV_GOM_FER:1971690 SITA_SUD:159777)
+  ATC_CE:415981 BUSITALIA_CAMPANIA:159760 COSAT:159913 EAV_GOM_FER:1971690 SITA_SUD:159777)
 RAP_emilia-romagna := $(addprefix IT-ITH5-,MARCONIEXPRESS-BO:484092 SETA-MOREPC:487283 \
   START-FC:484145 START-RA:483846 START-RN:483891 TEP-PR:534612 TPER-BO:483936 TPER-FE:483981)
 RAP_friuli := $(addprefix IT-ITH4-,MICOTRA:204098 TPLFVG:204172)
@@ -380,10 +488,10 @@ RAP_molise := IT-ITF2-REGIONEMOLISE:1461066
 RAP_piemonte := $(addprefix IT-ITC1-,CCA-AMC:950 CCA-AMG:627 CCA-AT:672 CCA-CN:389 \
   CCA-EXTRATO:1162 CCA-GTT:463 CCA-NO:218801 CCA-VCO:500)
 RAP_puglia := $(addprefix IT-ITF4-,ADSP:295983 AMET:444957 AMTAB:302956 ATAF:296216 \
-  COTRAP_AUTOSERVIZI_CHIFFI:388478 COTRAP_BORMAN:328679 COTRAP_SEAT:389204 \
-  COTRAP_SITASUD_GRUPPO_FOGGIA:467361 COTRAP_SITASUD_LINEE_URBANE:467406 \
-  COTRAP_STP-BARI:339329 COTRAP_STP-BRINDISI:339606 COTRAP_STP-Otranto:389249 FAL:353283 \
-  FDG:352066 FNB:477332 FNB_AUTOLINEE:477167 Miccolis:421276 SGM:381986)
+  COTRAP_SEAT:389204 COTRAP_SITASUD_GRUPPO_FOGGIA:467361 COTRAP_SITASUD_LINEE_URBANE:467406 \
+  COTRAP_SITASUD_SEDE_REGIONALE_PUGLIA:467451 COTRAP_STP-BARI:339329 COTRAP_STP-BRINDISI:339606 \
+  COTRAP_STP-Otranto:389249 FAL:353283 FDG:352066 FNB:477332 FNB_AUTOLINEE:477167 KYMA:363634 \
+  Miccolis:421276 SGM:381986)
 RAP_sardegna := $(addprefix IT-ITG2-,ARST:396926 ASARA:553803 ASPO:396960 ATP_NUORO:802136 \
   ATP_SASSARI:566856 ATZENI:553032 AUTOLINEE_BAIRE:553951 AUTOSERVIZI_VACCA:553473 \
   BAIRE_MARIO:554409 \
@@ -398,12 +506,12 @@ RAP_sardegna := $(addprefix IT-ITG2-,ARST:396926 ASARA:553803 ASPO:396960 ATP_NU
 RAP_toscana := $(addprefix IT-ITI1-,1:1632988 123:156681 124:156718 125:156755 127:156792 \
   144:156829 2:1633147 20:156866 20524:156903 21:156940 22:156977 222:157091 23:157165 24:157218 \
   25:157255 26:157292 262:157359 27:157396 28:157433 285:157655 287:157729 29:157766 3:1633184 \
-  30:157803 300:1633221 301:1633289 31:157869 4:1633326 40:157906 41:157943 42:157980 43:158017 \
-  44:158057 45:158094 46:158131 47:158168 48:204328 49:158245 50:158282 51:158319 60:158356 \
+  30:157803 300:1633221 301:1633289 303103:204035 31:157869 4:1633326 40:157906 41:157943 42:157980 43:158017 \
+  44:158057 45:158094 46:158131 47:158168 48:158214 49:158245 50:158282 51:158319 60:158356 \
   63:158465 64:158502 65:158539 66:158576 67:158613 68:158650 69:158687 70:158724 71:158761 \
   72:158798 73:158835 74:158873 76:158947 77:158984 78:159021 90:159058 98:159095)
 RAP_veneto := $(addprefix IT-ITH3-,ACTVs.p.a:205025 ATV:204401 ATVO:205142 BIV:1639028 \
-  BIV_TRAM:1869587)
+  BIV_TRAM:1869651)
 
 RAP_FEEDS := $(foreach r,$(RAP_REGIONS),$(foreach f,$(RAP_$(r)),$(r):$(f)))
 
@@ -585,8 +693,11 @@ EUROPE_URL     ?= https://download.geofabrik.de/europe-latest.osm.pbf
 ELEVATION_URL  ?= https://leonard.io/srtm/srtm_39_03.zip
 TRANSMODEL_HOST?= https://transmodel.api.opendatahub.com
 PARKING_URL    ?= $(TRANSMODEL_HOST)/netex/parking
-# The STA FTP filename is date-stamped: `make download-sta` fetches today's.
-STA_URL        ?= ftp://ftp.sta.bz.it/netex/2026/plan/EU_profil/NX-PI_01_it_apb_LINE_apb__$(shell date +%Y%m%d).xml.zip
+# The STA FTP filename is date-stamped: `make download-sta` fetches today's. $(call sta_url,<year>)
+ifeq ($(origin STA_DATE),undefined)
+STA_DATE := $(shell date +%Y%m%d)
+endif
+sta_url = ftp://ftp.sta.bz.it/netex/$(1)/plan/EU_profil/NX-PI_01_it_apb_LINE_apb__$(STA_DATE).xml.zip
 GEOJSON        := $(ROOT)/geo/switzerland-italy.geojson
 
 # Raw downloads live in input/ (kept across `make clean`); what OTP loads sits in $(OTP_DIR)
@@ -626,10 +737,11 @@ endef
 source_stage = $(call stage,$(1),$(2))$(eval METRICS_SOURCE := on)
 #
 # stage_done also reports the stage, with the size of its target when that is a file or a store.
+# $(2), when given, is environment for metrics.sh: see its METRICS_WINDOW_FROM.
 define stage_done
 @s=$$(( $$(date +%s) - $$(cat $(STATE_DIR)/.t.$(1)) )); \
 	echo "=== $$(date '+%F %T') [$(1)] done in $${s}s"; \
-	$(METRICS) stage $(1) $$s $@
+	$(2) $(METRICS) stage $(1) $$s $@
 @rm -f $(STATE_DIR)/.t.$(1)
 endef
 
@@ -661,6 +773,9 @@ help: ## Show this help
 	@echo "  otp       = $(OTP_JAR)  (base dir $(OTP_DIR))"
 	@echo "              <- put there by hand, or named by OTP_JAR=<path>"
 	@echo "  FEEDSET   = $(FEEDSET)   ($(words $(RAP_FEEDS)) RAP feeds + $(words $(OAP_FEEDS)) OAP + Trenitalia + STA + CH + $(words $(AT_FEEDS))x AT + FlixBus)"
+	@echo "  window    = $(SERVICE_FROM)..   ($(SERVICE_ANCHOR) -$(SERVICE_PAST))"
+	@echo "  years     = CH $(CH_YEARS)   AT $(AT_YEARS)   STA $(STA_YEARS)   (lookahead +$(TIMETABLE_LOOKAHEAD))"
+	@echo "  loading   = CH $(CH_LOAD)   AT $(AT_LOAD)   STA $(STA_LOAD)   (the years with every input in input/)"
 	@echo "  EPIP_SHARDS = $(EPIP_SHARDS)   EPIP_JOURNEYS_PER_FILE = $(EPIP_JOURNEYS_PER_FILE)"
 	@echo "  envelope  = $(EPIP_ENVELOPE_FLAGS)"
 	@echo "              set EPIP_PUBLICATION_TIMESTAMP and EPIP_FRAME_VERSION for a reproducible zip"
@@ -711,11 +826,13 @@ all: $(GRAPH) ## Build everything up to graph-<id>.obj (street + transit)
 # The fetch is silenced because $(5) is a shell substitution, not a value: $(rap_validator) expands
 # to its whole awk-and-fallback lookup, which is 205 of the 382 characters make would echo in front
 # of every feed. What the line carried is already on the two around it -- $(call stage) names the
-# feed and its asset, and a $(FETCH) that fails names the destination it was filling.
+# feed and its asset, and a $(FETCH) that fails names the destination it was filling. $(6), when
+# given, is printed after a failed fetch: what to do about it.
 define fetch_src
 $(call stage,$(1),$(2))
 @m=$$(stat -c %Y $(4) 2>/dev/null || echo 0); \
-	$(FETCH) $(5) "$(3)" $(4) && $(METRICS) fetch $(1) $(4) $$m
+	$(FETCH) $(5) "$(3)" $(4) && $(METRICS) fetch $(1) $(4) $$m$(if $(6), \
+	|| { echo >&2; echo "$(6)" >&2; exit 1; })
 $(call stage_done,$(1))
 endef
 
@@ -724,6 +841,10 @@ endef
 download-all: download-toolkit download-feeds download-parking download-osm ## Re-fetch every external artefact: the toolkit jar and every source
 
 download-feeds: download-swiss download-trenitalia download-oap download-austria download-sta download-rap download-flixbus ## Re-fetch the source feeds, keeping any whose bytes are unchanged
+
+# What a failed STA download prints: a year STA has not published fails by name.
+sta_missing = no STA $(1) export at $(call sta_url,$(1)) -- STA publishes a timetable year's EU \
+profile some time before its changeover. The build loads the years that are in input/.
 
 # The toolkit itself, on the same terms as a feed: no prerequisites, so it fires only when the jar
 # is missing and a newer release never lands mid-run. Every rule that launches a driver carries it
@@ -748,15 +869,15 @@ $(OTP_JAR):
 	 echo "noi-pipeline branch, then copy otp-shaded/target/otp-shaded-*.jar to $@," >&2; \
 	 echo "or point OTP_JAR=<path> at one built elsewhere." >&2; exit 1
 
-$(CH_SRC): | $(INPUT_DIR) $(STATE_DIR)
-	$(call fetch_src,swiss-dl,fetching Swiss NeTEx export,$(SWISS_PERMALINK),$@)
+$(INPUT_DIR)/swiss-netex-%.zip: | $(INPUT_DIR) $(STATE_DIR)
+	$(call fetch_src,swiss-$*-dl,fetching Swiss NeTEx export $*,$(call swiss_url,$*),$@)
 
 # The cciss NAP sends no ETag and no Last-Modified, so the version comes out of its catalogue.
 $(IT_SRC): | $(INPUT_DIR) $(STATE_DIR)
 	$(call fetch_src,trenitalia-dl,fetching Trenitalia NeTEx feed,$(TRENITALIA_URL),$@,$(call rap_validator,$(TRENITALIA_ASSET)))
 
-$(STA_SRC): | $(INPUT_DIR) $(STATE_DIR)
-	$(call fetch_src,sta-dl,fetching today's STA NeTEx export,$(STA_URL),$@)
+$(INPUT_DIR)/sta-%.netex.zip: | $(INPUT_DIR) $(STATE_DIR)
+	$(call fetch_src,sta-$*-dl,fetching today's STA NeTEx export $*,$(call sta_url,$*),$@,,$(call sta_missing,$*))
 
 $(FLIX_SRC): | $(INPUT_DIR) $(STATE_DIR)
 	$(call fetch_src,flixbus-dl,fetching FlixBus NeTEx export,$(FERNBUS_PERMALINK),$@)
@@ -772,9 +893,12 @@ download-toolkit: ## Replace the toolkit jar from TOOLKIT_JAR_URL (TOOLKIT_VERSI
 	rm -f $(TOOLKIT_JAR)
 	$(MAKE) $(TOOLKIT_JAR)
 
-# What each source answers a refresh with is tabulated in docs/datasources.md.
-download-swiss: | $(INPUT_DIR) $(STATE_DIR) ## Re-fetch the most recent Swiss NeTEx export
-	$(call fetch_src,swiss-dl,re-fetching Swiss NeTEx export,$(SWISS_PERMALINK),$(CH_SRC))
+# What each source answers a refresh with is tabulated in docs/datasources.md. The year-bound
+# sources refresh every year in their *_YEARS; download-swiss-<year> and download-sta-<year> one.
+download-swiss: $(foreach y,$(CH_YEARS),download-swiss-$(y)) ## Re-fetch the most recent Swiss NeTEx export of each year in CH_YEARS
+
+download-swiss-%: | $(INPUT_DIR) $(STATE_DIR)
+	$(call fetch_src,swiss-$*-dl,re-fetching Swiss NeTEx export $*,$(call swiss_url,$*),$(call ch_src,$*))
 
 download-oap: ## Re-fetch every OAP operator feed, keeping the ones the NAP has not re-published
 	$(MAKE) rap-versions
@@ -783,13 +907,15 @@ download-oap: ## Re-fetch every OAP operator feed, keeping the ones the NAP has 
 download-trenitalia: | $(INPUT_DIR) $(STATE_DIR) ## Re-fetch the most recent Trenitalia NeTEx feed
 	$(call fetch_src,trenitalia-dl,re-fetching Trenitalia NeTEx feed,$(TRENITALIA_URL),$(IT_SRC),$(call rap_validator,$(TRENITALIA_ASSET)))
 
-download-sta: | $(INPUT_DIR) $(STATE_DIR) ## Re-fetch today's STA NeTEx export (date-stamped URL)
-	$(call fetch_src,sta-dl,re-fetching today's STA NeTEx export,$(STA_URL),$(STA_SRC))
+download-sta: $(foreach y,$(STA_YEARS),download-sta-$(y)) ## Re-fetch today's STA NeTEx export of each year in STA_YEARS (date-stamped URL)
+
+download-sta-%: | $(INPUT_DIR) $(STATE_DIR)
+	$(call fetch_src,sta-$*-dl,re-fetching today's STA NeTEx export $*,$(call sta_url,$*),$(call sta_src,$*),,$(call sta_missing,$*))
 
 download-flixbus: | $(INPUT_DIR) $(STATE_DIR) ## Re-fetch the most recent FlixBus NeTEx export
 	$(call fetch_src,flixbus-dl,re-fetching FlixBus NeTEx export,$(FERNBUS_PERMALINK),$(FLIX_SRC))
 
-download-austria: $(foreach n,$(AT_NAMES),download-austria-$(n)) ## Re-fetch the Austrian feeds (needs MV_USERNAME/MV_PASSWORD)
+download-austria: $(foreach n,$(AT_NAMES),download-austria-$(n)) ## Re-fetch the Austrian feeds of each year in AT_YEARS (needs MV_USERNAME/MV_PASSWORD)
 
 # The cciss NAP answers a conditional request with the whole body, so the upload date out of its
 # catalogue is what decides whether a feed is fetched at all. The table is rebuilt on every run, and
@@ -855,7 +981,8 @@ repair-inputs: | $(STATE_DIR) ## Delete every input/ file that fails verify-inpu
 	 xargs rm -f < $(BAD_INPUTS)
 	@test -s $(BAD_INPUTS) && $(MAKE) $$(cat $(BAD_INPUTS)) || true
 
-# $(1) = DBP data-set id, $(2) = destination, $(3) = the stage its fetch is reported under.
+# $(1) = DBP data-set id, $(2) = destination, $(3) = the stage its fetch is reported under,
+# $(4) = the timetable year.
 # Credentials come from the environment and are never echoed (hence the @); --data-urlencode keeps
 # a password containing &, =, + or * intact.
 #
@@ -885,21 +1012,31 @@ define fetch_austria
 	|| { echo >&2; \
 	  echo "$(MV_TOKEN_URL) answered without an access_token. It sent:" >&2; \
 	  printf '%s' "$$resp" | head -c 200 >&2; echo >&2; exit 1; }; \
- ver=$$(printf '%s\n' "$$token" | $(FEEDVER) dbp $(1) | awk '{print $$2}') \
-	&& $(FETCH) $${ver:+--validator "$$ver"} "$(call MV_FILE_URL,$(1))" $(2) \
+ ver=$$(printf '%s\n' "$$token" | MV_YEAR=$(4) $(FEEDVER) dbp $(1) | awk '{print $$2}') \
+	&& $(FETCH) $${ver:+--validator "$$ver"} "$(call MV_FILE_URL,$(1),$(4))" $(2) \
 	     -H "Authorization: Bearer $$token" \
 	&& $(METRICS) fetch $(3) $(2) $$m
 endef
 
+# The stem is <Verbund>-<year>; a Verbund name holds no dash.
+at_vb   = $(word 1,$(subst -, ,$(1)))
+at_year = $(word 2,$(subst -, ,$(1)))
+
 $(INPUT_DIR)/austria-%-netex.zip: | $(INPUT_DIR) $(STATE_DIR)
-	$(call stage,at-$*-dl,fetching Austrian $* NeTEx (DBP data-set $(call at_id,$*)/$(MV_YEAR)))
-	$(call fetch_austria,$(call at_id,$*),$@,at-$*-dl)
+	$(call stage,at-$*-dl,fetching Austrian $(call at_vb,$*) NeTEx (DBP data-set $(call at_id,$(call at_vb,$*))/$(call at_year,$*)))
+	$(call fetch_austria,$(call at_id,$(call at_vb,$*)),$@,at-$*-dl,$(call at_year,$*))
 	$(call stage_done,at-$*-dl)
 
-download-austria-%: | $(INPUT_DIR) $(STATE_DIR)
-	$(call stage,at-$*-dl,re-fetching Austrian $* NeTEx (DBP data-set $(call at_id,$*)/$(MV_YEAR)))
-	$(call fetch_austria,$(call at_id,$*),$(INPUT_DIR)/austria-$*-netex.zip,at-$*-dl)
-	$(call stage_done,at-$*-dl)
+# Explicit rules: download-austria-<Verbund> has no recipe of its own, and with a download-austria-%
+# pattern make would run that pattern with the Verbund as the year.
+define at_refetch_rules
+download-austria-$(1)-$(2): | $$(INPUT_DIR) $$(STATE_DIR)
+	$$(call stage,at-$(1)-$(2)-dl,re-fetching Austrian $(1) NeTEx (DBP data-set $$(call at_id,$(1))/$(2)))
+	$$(call fetch_austria,$$(call at_id,$(1)),$$(call at_zip,$(1),$(2)),at-$(1)-$(2)-dl,$(2))
+	$$(call stage_done,at-$(1)-$(2)-dl)
+endef
+$(foreach n,$(AT_NAMES),$(foreach y,$(AT_YEARS),$(eval $(call at_refetch_rules,$(n),$(y)))))
+$(foreach n,$(AT_NAMES),$(eval download-austria-$(n): $(foreach y,$(AT_YEARS),download-austria-$(n)-$(y))))
 
 # Per RAP operator: fetch the feed, load it, correct its id spaces, then apply the RAP transform.
 #
@@ -998,6 +1135,14 @@ $(FEEDSET_MARKER): | $(STATE_DIR)
 	rm -f $(STATE_DIR)/.feedset.*
 	touch $@
 
+$(WINDOW_MARKER): | $(STATE_DIR)
+	rm -f $(STATE_DIR)/.window.*
+	touch $@
+
+$(STATE_DIR)/.years.%: | $(STATE_DIR)
+	rm -f $(STATE_DIR)/.years.$(firstword $(subst ., ,$*)).*
+	touch $@
+
 $(IT_RAW): $(IT_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
 	$(call source_stage,trenitalia,loading $(notdir $(IT_SRC)) -> $(notdir $@))
 	rm -rf $@ $@.tmp && $(call drv,netex-to-db,FEED) $< $@.tmp && mv $@.tmp $@
@@ -1031,16 +1176,20 @@ $(IT2_DB): $(IT_RAW) | $(TOOLKIT_JAR)
 # a chain so that it sees every quay the feed's own merges have unioned in, and before $(EPIP_DB),
 # because EpipToDb phase C2 clears LevelRefs that do not resolve within their own Site. The CH chain
 # does not run it -- see there.
-$(STA_DB): $(STA_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
-	$(call source_stage,sta-db,loading $(notdir $<) -> $(notdir $@) (+ dedup + mentz + SSP rewrite + links))
-	rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.ssp.tmp
-	$(call drv,netex-to-db,FEED) $< $@.raw.tmp
-	$(call drv,drop-foreign-journeys,FEED) $@.raw.tmp $@.drop.tmp
-	$(call drv,resolve-mentz-line-versions,FEED) $@.drop.tmp $@.mentz.tmp
-	$(call drv,rewrite-sta-ssp-ids,FEED) $@.mentz.tmp $@.ssp.tmp
-	$(call drv,wire-sta-service-links,FEED) $@.ssp.tmp $@.tmp
-	rm -rf $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.ssp.tmp && mv $@.tmp $@
-	$(call stage_done,sta-db)
+#
+# Each chain is a recipe of its own -- $(1) is its stage name -- so that one body builds the store of
+# a one-year run and each year's store of a two-year one; see $(year_stores).
+define sta_chain
+$(call source_stage,$(1),loading $(notdir $<) -> $(notdir $@) (+ dedup + mentz + SSP rewrite + links))
+rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.ssp.tmp
+$(call drv,netex-to-db,FEED) $< $@.raw.tmp
+$(call drv,drop-foreign-journeys,FEED) $@.raw.tmp $@.drop.tmp
+$(call drv,resolve-mentz-line-versions,FEED) $@.drop.tmp $@.mentz.tmp
+$(call drv,rewrite-sta-ssp-ids,FEED) $@.mentz.tmp $@.ssp.tmp
+$(call drv,wire-sta-service-links,FEED) $@.ssp.tmp $@.tmp
+rm -rf $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.ssp.tmp && mv $@.tmp $@
+$(call stage_done,$(1))
+endef
 
 # The stitch step is last, and it is Austrian-only because of the feed rather than the country: ÖBB
 # splits an international train into two ServiceJourneys and joins them with a JourneyMeeting only
@@ -1050,28 +1199,30 @@ $(STA_DB): $(STA_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
 # reads the synthesised DayTypes, and before $(EPIP_DB) because EpipToDb is what converts a
 # JourneyMeeting into the ServiceJourneyInterchange everything downstream reads.
 #
-# The 9-Verbund merge is the first step of this recipe rather than a rule of its own, so that
-# at.lmdb is runnable at t=0 and takes a slot in the first descent -- see the feed-order note above
-# $(FEEDS). The merged zip is therefore not a checkpoint: a failed `at` re-merges.
-# Member names embed their Verbund (NX-PI_01_at_<vb>_...) so the 9 archives merge without
-# collisions; the loader sorts members by name, making duplicate-id precedence alphabetical.
-$(AT_DB): $(AT_ZIPS) | $(DATA_DIR) $(TOOLKIT_JAR)
-	$(call stage,at-merge,merging $(words $(AT_ZIPS)) Verbund zips -> $(notdir $(AT_MERGED_ZIP)))
-	rm -rf $(AT_MERGED_ZIP) $(AT_MERGED_ZIP).tmp $(AT_MERGED_ZIP).d && mkdir -p $(AT_MERGED_ZIP).d
-	set -e; for z in $(AT_ZIPS); do unzip -q -n $$z -d $(AT_MERGED_ZIP).d; done
-	cd $(AT_MERGED_ZIP).d && zip -q -1 -X -r $(AT_MERGED_ZIP).tmp .
-	rm -rf $(AT_MERGED_ZIP).d && mv $(AT_MERGED_ZIP).tmp $(AT_MERGED_ZIP)
-	$(call stage_done,at-merge)
-	$(call source_stage,at,loading $(notdir $(AT_MERGED_ZIP)) -> $(notdir $@) (+ dedup + mentz resolve + stop sanitize + stitch))
-	rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.sane.tmp
-	$(call drv,obb-to-db,TIER1) $(AT_MERGED_ZIP) $@.raw.tmp
-	$(call drv,drop-foreign-journeys,TIER1) $@.raw.tmp $@.drop.tmp
-	$(call drv,resolve-mentz-line-versions,MENTZ) $@.drop.tmp $@.mentz.tmp
-	$(call drv,sanitize-stop-assignments,TIER1) $@.mentz.tmp $@.sane.tmp
-	$(call drv,stitch-split-journeys,TIER1) $@.sane.tmp $@.stitch.tmp
-	$(call drv,at-line-products,TIER1) $@.stitch.tmp $@.tmp
-	rm -rf $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.sane.tmp $@.stitch.tmp && mv $@.tmp $@
-	$(call stage_done,at)
+# The Verbund merge is the first step of the chain, so that the store is runnable at t=0 and
+# takes a slot in the first descent -- see the feed-order note above $(FEEDS). The merged zip is
+# therefore not a checkpoint: a failed load re-merges. Member names embed their Verbund
+# (NX-PI_01_at_<vb>_...) so the archives merge without collisions; the loader sorts members by
+# name, making duplicate-id precedence alphabetical. Two years never share one load: their journey
+# and calendar ids are the same, and the Mentz resolve reads one frame end per feed.
+define at_chain
+$(call stage,$(1)-merge,merging $(words $(filter %.zip,$^)) Verbund zips -> $(notdir $(call at_merged_zip,$@)))
+rm -rf $(call at_merged_zip,$@) $(call at_merged_zip,$@).tmp $(call at_merged_zip,$@).d && mkdir -p $(call at_merged_zip,$@).d
+set -e; for z in $(filter %.zip,$^); do unzip -q -n $$z -d $(call at_merged_zip,$@).d; done
+cd $(call at_merged_zip,$@).d && zip -q -1 -X -r $(call at_merged_zip,$@).tmp .
+rm -rf $(call at_merged_zip,$@).d && mv $(call at_merged_zip,$@).tmp $(call at_merged_zip,$@)
+$(call stage_done,$(1)-merge)
+$(call source_stage,$(1),loading $(notdir $(call at_merged_zip,$@)) -> $(notdir $@) (+ dedup + mentz resolve + stop sanitize + stitch))
+rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.sane.tmp
+$(call drv,obb-to-db,TIER1) $(call at_merged_zip,$@) $@.raw.tmp
+$(call drv,drop-foreign-journeys,TIER1) $@.raw.tmp $@.drop.tmp
+$(call drv,resolve-mentz-line-versions,MENTZ) $@.drop.tmp $@.mentz.tmp
+$(call drv,sanitize-stop-assignments,TIER1) $@.mentz.tmp $@.sane.tmp
+$(call drv,stitch-split-journeys,TIER1) $@.sane.tmp $@.stitch.tmp
+$(call drv,at-line-products,TIER1) $@.stitch.tmp $@.tmp
+rm -rf $@.raw.tmp $@.drop.tmp $@.mentz.tmp $@.sane.tmp $@.stitch.tmp && mv $@.tmp $@
+$(call stage_done,$(1))
+endef
 
 # The drop step removes the whole-network re-import of VVV (operator 81_VVV) -- at-vbg is
 # authoritative for those ~12.4k journeys.
@@ -1080,15 +1231,78 @@ $(AT_DB): $(AT_ZIPS) | $(DATA_DIR) $(TOOLKIT_JAR)
 # coordinate-less placeholder quays, so the pass has nothing to strip. On the 2026-08-19 export,
 # 46,482 embedded Quays, 0 of them without a coordinate, against 26,065 in at.lmdb (24.4%) and
 # 32,091 in it.lmdb (12.1%). Re-add it if a future export starts carrying them.
-$(CH_DB): $(CH_SRC) | $(DATA_DIR) $(TOOLKIT_JAR)
-	$(call source_stage,swiss,loading $(notdir $<) -> $(notdir $@) (+ drop republished journeys + line products + display texts))
-	rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.prod.tmp
-	$(call drv,swiss-to-db,TIER1) $< $@.raw.tmp
-	$(call drv,drop-foreign-journeys,TIER1) $@.raw.tmp $@.drop.tmp
-	$(call drv,ch-line-products,TIER1) $@.drop.tmp $@.prod.tmp
-	$(call drv,ch-display-texts,TIER1) $@.prod.tmp $@.tmp
-	rm -rf $@.raw.tmp $@.drop.tmp $@.prod.tmp && mv $@.tmp $@
-	$(call stage_done,swiss)
+define ch_chain
+$(call source_stage,$(1),loading $(notdir $<) -> $(notdir $@) (+ drop republished journeys + line products + display texts))
+rm -rf $@ $@.tmp $@.raw.tmp $@.drop.tmp $@.prod.tmp
+$(call drv,swiss-to-db,TIER1) $< $@.raw.tmp
+$(call drv,drop-foreign-journeys,TIER1) $@.raw.tmp $@.drop.tmp
+$(call drv,ch-line-products,TIER1) $@.drop.tmp $@.prod.tmp
+$(call drv,ch-display-texts,TIER1) $@.prod.tmp $@.tmp
+rm -rf $@.raw.tmp $@.drop.tmp $@.prod.tmp && mv $@.tmp $@
+$(call stage_done,$(1))
+endef
+
+# ---- the year-bound stores --------------------------------------------------------------------
+# One year: the chain builds the feed's store directly, under the stage name it has always had.
+#
+# Two: each year's chain builds <feed>-<year>.lmdb, which is clipped to the service window
+# (<feed>-<year>-win.lmdb, by the rule below) and the two clipped years are merged into the feed's
+# store. Each year is clipped before the merge, which keeps a two-year run near a one-year one's
+# size: of the year that is ending only the window's past days survive, of the one that is starting
+# only its first weeks. The merge is YearMerge's: the years reuse ids with different content, so the
+# colliding ids of the year the anchor falls outside take :<year>, and it refuses two years that
+# share a day.
+#
+# $(call year_stores,<store>,<feed>,<chain>,<stage>,<years>,<source of a year>)
+define year_stores
+ifeq ($(words $(5)),1)
+$(1): $(call $(6),$(5)) $(call years_marker,$(2),$(5)) | $$(DATA_DIR) $$(TOOLKIT_JAR)
+	$$(call $(3),$(4))
+else
+$(foreach y,$(5),
+$$(DATA_DIR)/$(2)-$(y).lmdb: $(call $(6),$(y)) | $$(DATA_DIR) $$(TOOLKIT_JAR)
+	$$(call $(3),$(4)-$(y))
+)
+$(1): $(foreach y,$(5),$$(DATA_DIR)/$(2)-$(y)-win.lmdb) $(call years_marker,$(2),$(5)) | $$(DATA_DIR) $$(TOOLKIT_JAR)
+	$$(call stage,$(4)-years,merging $(word 1,$(5)) + $(word 2,$(5)) -> $$(notdir $$@))
+	rm -rf $$@ $$@.tmp
+	$$(call drv,year-merge-db-to-db,YEAR_MERGE) $(foreach y,$(5),$$(DATA_DIR)/$(2)-$(y)-win.lmdb) $$@.tmp \
+		--years $(word 1,$(5)),$(word 2,$(5)) --anchor $$(SERVICE_ANCHOR)
+	mv $$@.tmp $$@
+	$$(call stage_done,$(4)-years)
+endif
+endef
+$(eval $(call year_stores,$(STA_DB),it-sta,sta_chain,sta-db,$(STA_LOAD),sta_src))
+$(eval $(call year_stores,$(AT_DB),at,at_chain,at,$(AT_LOAD),at_zips))
+$(eval $(call year_stores,$(CH_DB),ch,ch_chain,swiss,$(CH_LOAD),ch_src))
+
+# ---- the service window -----------------------------------------------------------------------
+# A feed's store clipped to start at SERVICE_FROM: the journeys whose every day is before it go, with
+# the patterns, routes, lines and calendars only they kept, and the calendars that stay lose their
+# past days. See ServiceWindow for what it reads and what it leaves alone.
+#
+# It runs on each feed's finished store because the passes before it need the whole feed: the Mentz
+# resolve reads every line version against the feed's frame end, and the stitch and the
+# republication drop look across the timetable. The consolidation, EPIP, the coupling, the export
+# and the graph run on what it keeps, and a new window re-runs it and them; the loads stay.
+#
+# A plain stage: the service span the metrics report per feed comes from its source_stage, and is
+# the feed's own, the one that says it is running out.
+#
+# WIN_MIN_KEPT_<feed> is the floor below which the clip refuses to write, so a wrong clock or a dead
+# feed shows up as a failed stage. FlixBus has no floor -- its export goes stale between
+# publications -- and a year of a two-year run has none, since the one that has ended keeps nothing.
+WIN_MIN_KEPT_at   ?= 1
+WIN_MIN_KEPT_ch   ?= 1
+WIN_MIN_KEPT_it   ?= 1
+WIN_MIN_KEPT_flix ?= 0
+$(DATA_DIR)/%-win.lmdb: $(DATA_DIR)/%.lmdb $(WINDOW_MARKER) | $(TOOLKIT_JAR)
+	$(call stage,win-$*,clipping $(notdir $<) to $(SERVICE_FROM)..)
+	rm -rf $@ $@.tmp
+	$(call drv,clip-service-window,TIER1) $< $@.tmp --from $(SERVICE_FROM) \
+		--min-kept $(or $(WIN_MIN_KEPT_$*),0)
+	mv $@.tmp $@
+	$(call stage_done,win-$*,METRICS_WINDOW_FROM=$(SERVICE_FROM))
 
 # One publication_delivery.xml in a zip, one codespace (FTG), no ServiceLinks, and a coordinate on
 # every one of its 2,285 Quays -- so the generic loader with no member filter, and, as in the Swiss
@@ -1323,7 +1537,7 @@ serve: $(GRAPH) ## Serve graph-<id>.obj with OTP on :8080 (Ctrl-C to stop)
 
 # ===== relative goal names ====================================================================
 # Every target above is absolute, because $(ROOT) is $(CURDIR) and that is load-bearing: the AT
-# merge cds into $(AT_MERGED_ZIP).d before naming $(AT_MERGED_ZIP).tmp, which only works because
+# merge cds into its merged zip's .d before naming the .tmp beside it, which only works because
 # that path is absolute. Make matches goals as strings and never resolves a path, so `make
 # data/epip.lmdb` finds no rule -- only the full /home/.../data/epip.lmdb does. These three forward
 # a relative goal to its absolute target and build nothing themselves; the trailing `;` is the empty
@@ -1345,7 +1559,10 @@ $(INPUT_DIR) $(STATE_DIR) $(DATA_DIR) $(OTP_DIR):
 # and geofabrik's europe-latest moves -- a re-fetch is a different extract, not the same bytes. Both
 # lists live here and not next to the sources they name, because := has to see $(RAP_SRCS),
 # $(PARKING_SRC) and the two OSM paths already expanded.
-FEED_SRCS := $(IT_SRC) $(CH_SRC) $(STA_SRC) $(FLIX_SRC) $(AT_ZIPS) $(RAP_SRCS) $(OAP_SRCS) $(PARKING_SRC)
+#
+# The year-bound sources go by glob, so that a year dropped from *_YEARS still goes.
+FEED_SRCS := $(IT_SRC) $(FLIX_SRC) $(RAP_SRCS) $(OAP_SRCS) $(PARKING_SRC) \
+	$(wildcard $(INPUT_DIR)/swiss-netex-*.zip $(INPUT_DIR)/sta-*.netex.zip $(INPUT_DIR)/austria-*-netex.zip)
 OSM_SRCS  := $(EUROPE_PBF) $(ELEVATION_ZIP)
 
 # $(call validators,<downloaded files>) -- the sidecars $(FETCH) keeps for them. They sit in
@@ -1359,13 +1576,13 @@ DEM_UNPACK := $(DEM_TIF) $(OTP_DIR)/srtm_39_03.hdr $(OTP_DIR)/srtm_39_03.tfw $(O
 
 # Glob every intermediate, not just the finished stores: a killed run leaves a coherent
 # .raw/.mentz/.ssp.tmp store with more rows than a finished one, which nothing downstream catches.
-# $(AT_MERGED_ZIP) is named separately because it is the one artefact in $(DATA_DIR) that is not a
-# store, so no *.lmdb glob reaches it, and an $(AT_FEEDS) edit stays invisible to `make clean`
-# without it. Dropping it means the next run re-merges the 9 Verbund zips (unzip + rezip, ~842 MB).
+# The merged AT zips are named separately because they are the one artefact in $(DATA_DIR) that is
+# not a store, so no *.lmdb glob reaches them, and an $(AT_FEEDS) edit stays invisible to `make
+# clean` without it. Dropping one means the next run re-merges the 9 Verbund zips (unzip + rezip).
 clean: ## Remove the generated databases, graphs and derived graph inputs (keeps input/)
 	rm -rf $(STATE_DIR)
 	rm -rf $(DATA_DIR)/*.lmdb $(DATA_DIR)/*.lmdb.tmp $(DATA_DIR)/*.lmdb.*.tmp $(DATA_DIR)/*.lmdb.d
-	rm -rf $(AT_MERGED_ZIP) $(AT_MERGED_ZIP).tmp $(AT_MERGED_ZIP).d
+	rm -rf $(AT_MERGED_ZIPS) $(AT_MERGED_ZIPS:=.tmp) $(AT_MERGED_ZIPS:=.d)
 	rm -f $(STREET_GRAPH) $(GRAPH) $(DEM_UNPACK) $(PARKING_ZIP) $(NETEX_ZIP) $(REGION_PBF)
 
 # The NeTEx half of `clean`, without the OTP half. Everything here re-derives from input/ alone, so
@@ -1373,12 +1590,12 @@ clean: ## Remove the generated databases, graphs and derived graph inputs (keeps
 # `clean`, for the same reason.
 # $(GRAPH) is not removed: it depends on $(NETEX_ZIP), so make relinks it from the surviving
 # $(STREET_GRAPH) once the new zip lands, and until then the old graph still serves.
-# Only .feedset.* goes from $(STATE_DIR) -- .t.* are timing files a stage rewrites before it reads
+# Only the markers go from $(STATE_DIR) -- .t.* are timing files a stage rewrites before it reads
 # them, and .bad-inputs belongs to repair-inputs.
 clean-netex: ## Remove only the NeTEx state (stores + merged zip) -- re-derives from input/, keeps the street graph
 	rm -rf $(DATA_DIR)/*.lmdb $(DATA_DIR)/*.lmdb.tmp $(DATA_DIR)/*.lmdb.*.tmp $(DATA_DIR)/*.lmdb.d
-	rm -rf $(AT_MERGED_ZIP) $(AT_MERGED_ZIP).tmp $(AT_MERGED_ZIP).d
-	rm -f $(NETEX_ZIP) $(STATE_DIR)/.feedset.*
+	rm -rf $(AT_MERGED_ZIPS) $(AT_MERGED_ZIPS:=.tmp) $(AT_MERGED_ZIPS:=.d)
+	rm -f $(NETEX_ZIP) $(STATE_DIR)/.feedset.* $(STATE_DIR)/.window.* $(STATE_DIR)/.years.*
 
 # The .tmp siblings go too: $(FETCH) removes its own on failure, but a killed download leaves one,
 # and verify-inputs skips *.tmp -- so nothing else would ever report it. The validator sidecars go

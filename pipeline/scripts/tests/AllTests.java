@@ -29,6 +29,7 @@ public class AllTests {
         TestAlignItaloStopNames.class,
         TestAtLineProducts.class,
         TestAuthorityNames.class,
+        TestClipServiceWindow.class,
         TestConfReads.class,
         TestDedupDefinitionDays.class,
         TestDropForeignJourneys.class,
@@ -63,6 +64,7 @@ public class AllTests {
         TestXbStations.class,
         TestXbTiling.class,
         TestXbTruncate.class,
+        TestYearMerge.class,
     };
 
     public static void main(String[] args) {
