@@ -52,6 +52,8 @@ jobs:
 
           X_SERVER_PORT_OTP: 1080
           X_SERVER_PORT_OTP_GRAPH_BUILD: 1085
+          X_SERVER_PORT_PROMETHEUS: 1394
+          X_PROMETHEUS_HOSTNAME: docker.otp.opendatahub.testingmachine.eu
           X_SERVER_PORT_JOURNEY_V2: 1079
           X_DOCKER_GBFS_PORT: 1082
           X_DOCKER_CARSHARING_PORT: 1084
@@ -73,6 +75,11 @@ jobs:
           # disable in test
           # X_MATOMO_BASE_URL: ${{ env.MATOMO_BASE_URL }}
           # X_MATOMO_SITE_ID: ${{ env.MATOMO_SITE_ID }}
+
+      - name: Create Prometheus auth files
+        env:
+          PROMETHEUS_PASSWORD: ${{ secrets.PROMETHEUS_PASSWORD }}
+        run: infrastructure/prometheus/create-auth.sh
 
       - name: Build and push
         if: github.repository_owner == 'noi-techpark' && github.ref == 'refs/heads/main'
@@ -121,6 +128,8 @@ jobs:
 
           X_SERVER_PORT_OTP: 1060
           X_SERVER_PORT_OTP_GRAPH_BUILD: 1059
+          X_SERVER_PORT_PROMETHEUS: 1072
+          X_PROMETHEUS_HOSTNAME: docker.otp.opendatahub.com
           X_SERVER_PORT_JOURNEY_V2: 1069
           X_DOCKER_GBFS_PORT: 1062
           X_DOCKER_CARSHARING_PORT: 1064
@@ -142,6 +151,11 @@ jobs:
 
           X_MATOMO_BASE_URL: "https://digital.matomo.cloud/"
           X_MATOMO_SITE_ID: 20
+
+      - name: Create Prometheus auth files
+        env:
+          PROMETHEUS_PASSWORD: ${{ secrets.PROMETHEUS_PASSWORD }}
+        run: infrastructure/prometheus/create-auth.sh
 
       - name: Use production configs
         run: |

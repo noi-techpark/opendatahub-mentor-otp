@@ -15,6 +15,7 @@ import noi.netex.model.ObjectFactory;
 import noi.netex.model.Route;
 import toolkit.store.Store;
 import toolkit.store.Stores;
+import toolkit.harness.StepReport;
 import toolkit.store.Txn;
 import toolkit.store.UnresolvedRow;
 import toolkit.test.Check;
@@ -111,6 +112,32 @@ public class TestItMergeDbToDb {
         }
     }
 
+    /// The merge reports its parts as phases, and they add up to its wall time.
+    public static void testTheMergeTimesItsParts(TestStore ts) throws Exception {
+        Path f1 = ts.buildDbFile("<ServiceFrame id=\"sf\" version=\"1\"><lines>"
+                + "<Line id=\"IT:a:Line:1\" version=\"1\"><Name>L</Name></Line></lines></ServiceFrame>",
+                "p1.mdbx");
+        Path f2 = ts.buildDbFile("<ServiceFrame id=\"sf\" version=\"1\"><lines>"
+                + "<Line id=\"IT:b:Line:1\" version=\"1\"><Name>M</Name></Line></lines></ServiceFrame>",
+                "p2.mdbx");
+        List<StepReport> seen = new ArrayList<>();
+        StepReport.Sink sink = seen::add;
+        StepReport.addSink(sink);
+        try {
+            ItMerge.merge(List.of(f1, f2), ts.tempPath("phases.mdbx"), List.of("a", "b"), true, true,
+                    true, ts.format, true);
+        } finally {
+            StepReport.removeSink(sink);
+        }
+        Map<String, Double> phases = seen.get(0).phases();
+        Check.that(phases.keySet().containsAll(
+                        List.of("clone", "synthesise", "stops", "resolve", "resolveEmbeddings")),
+                "each part is a phase: " + phases);
+        double sum = phases.values().stream().mapToDouble(Double::doubleValue).sum();
+        Check.that(Math.abs(sum - seen.get(0).seconds()) < 0.001,
+                "and they add up to the wall time: " + phases + " vs " + seen.get(0).seconds());
+    }
+
     /// The national duplicate-stop merge. Two operators publish the same physical stop under
     /// different ids, 6.9 m apart with the same name. One survivor takes both quays, the loser is
     /// deleted by omission, and the loser's PSA is re-pointed.
@@ -161,6 +188,47 @@ public class TestItMergeDbToDb {
                 Check.equals(survivor, psa.getStopPlaceRef().getValue().getRef(),
                         "every PSA points at the survivor, including the loser's");
             }
+        }
+    }
+
+    /// A referrer of the merged-away stop other than its assignment -- here a SiteConnection whose
+    /// ends name it and its quay -- follows it onto the survivor, and nothing is left unresolved.
+    public static void testOtherReferrersFollowTheMergedAwayStop(TestStore ts) throws Exception {
+        String stop = "<SiteFrame id=\"site\" version=\"1\"><stopPlaces>"
+                + "<StopPlace id=\"IT:reg:StopPlace:%s\" version=\"1\"><Name>Piazza Roma</Name>"
+                + "<Centroid><Location><Latitude>%s</Latitude><Longitude>14.25000</Longitude></Location></Centroid>"
+                + "<quays><Quay id=\"IT:reg:Quay:%1$s\" version=\"1\"/></quays></StopPlace>"
+                + "</stopPlaces></SiteFrame>";
+        String connection = "<ServiceFrame id=\"sfc\" version=\"1\"><connections>"
+                + "<SiteConnection id=\"IT:reg:SiteConnection:1\" version=\"1\">"
+                + "<WalkTransferDuration><DefaultDuration>PT2M</DefaultDuration></WalkTransferDuration>"
+                + "<From><StopPlaceRef ref=\"IT:reg:StopPlace:a\" version=\"1\"/>"
+                + "<QuayRef ref=\"IT:reg:Quay:a\" version=\"1\"/></From>"
+                + "<To><StopPlaceRef ref=\"IT:reg:StopPlace:a\" version=\"1\"/></To>"
+                + "</SiteConnection></connections></ServiceFrame>";
+        Path f1 = ts.buildDbFile(String.format(stop, "a", "40.85000") + connection, "r1.mdbx");
+        Path f2 = ts.buildDbFile(String.format(stop, "b", "40.85005"), "r2.mdbx");
+        Path target = ts.tempPath("merged-referrers.mdbx");
+        ItMerge.merge(List.of(f1, f2), target, List.of("x", "y"), true, true, true, ts.format);
+
+        try (Store db = Stores.open(target, true); Txn txn = db.roTxn()) {
+            List<String> spIds = new ArrayList<>();
+            for (Object o : db.iterOnlyObjects(txn, noi.netex.model.StopPlace.class)) {
+                spIds.add(((noi.netex.model.StopPlace) o).getId());
+            }
+            Check.equals(List.of("IT:reg:StopPlace:b"), spIds, "the larger id survives");
+            for (Object o : db.iterOnlyObjects(txn, noi.netex.model.SiteConnection.class)) {
+                noi.netex.model.SiteConnection sc = (noi.netex.model.SiteConnection) o;
+                Check.equals("IT:reg:StopPlace:b", sc.getFrom().getStopPlaceRef().getValue().getRef(),
+                        "the From end names the survivor");
+                Check.equals("IT:reg:Quay:a", sc.getFrom().getQuayRef().getValue().getRef(),
+                        "and keeps its quay, which moved onto the survivor");
+                Check.equals("IT:reg:StopPlace:b", sc.getTo().getStopPlaceRef().getValue().getRef(),
+                        "so does the To end");
+            }
+            int unresolved = 0;
+            for (UnresolvedRow r : db.iterUnresolved(txn)) unresolved++;
+            Check.equals(0, unresolved, "nothing names the merged-away stop");
         }
     }
 

@@ -82,6 +82,7 @@ import toolkit.util.Log;
 import java.math.BigInteger;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -90,6 +91,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 public final class ItaloConnections {
@@ -131,7 +133,9 @@ public final class ItaloConnections {
         private final Store db;
         private final Txn txn;
 
-        private final Map<String, Line> lines = new LinkedHashMap<>();
+        // By id: a number Italo publishes under several solo Lines joins the same one whatever
+        // order the store yields them in.
+        private final Map<String, Line> lines = new TreeMap<>();
         private final Map<String, Long> lineKeys = new HashMap<>();
         private final Map<String, String> pointSsp = new HashMap<>();
         private final Map<String, Long> patternKeys = new HashMap<>();
@@ -155,6 +159,11 @@ public final class ItaloConnections {
 
         Split run() {
             read();
+            // The first pair to need a leg names it and the first matching solo runs it: in id
+            // order, so neither depends on the order the store yields journeys in.
+            journeys.sort(Comparator.comparing(Journey::id)
+                    .thenComparing(Journey::version, Comparator.nullsFirst(
+                            Comparator.naturalOrder())));
             List<Journey> pairs = new ArrayList<>();
             for (Journey j : journeys) {
                 if (j.numbers().size() == 2) pairs.add(j);

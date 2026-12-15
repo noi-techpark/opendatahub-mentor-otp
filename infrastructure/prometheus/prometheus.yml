@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+#
+# SPDX-License-Identifier: CC0-1.0
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    # The web config (web.yml) puts every endpoint behind basic auth, this one included.
+    basic_auth:
+      username: prometheus
+      password_file: /etc/prometheus/password
+    # Served over TLS with the self signed certificate (valid for localhost), which is trusted as its own CA.
+    scheme: https
+    tls_config:
+      ca_file: /etc/prometheus/tls/tls.crt
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # OTP's ActuatorAPI (see otp-config.json). Discovered by DNS rather than a static target: during
+  # a docker rollout two otp containers run side by side, and the service name resolves to both.
+  - job_name: otp
+    metrics_path: /otp/actuators/prometheus
+    dns_sd_configs:
+      - names: ["otp"]
+        type: A
+        port: 8080
+        refresh_interval: 15s
+
+  # The graph build's pushed groups. honor_labels keeps each group's own job and grouping labels.
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: ["pushgateway:9091"]

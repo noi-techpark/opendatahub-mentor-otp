@@ -15,6 +15,9 @@
 #   PROBE_TIMEOUT  seconds any one catalogue request may take (30).
 #   DBP_TOKEN      the bearer token for `dbp`, read from the environment or from stdin. It never
 #                  goes on argv, where ps would show it to every user on the box.
+#   MV_YEAR        the timetable year `dbp` reads the version of. The portal lists a data set's
+#                  versions per year, and drops a year from the list while its file is still served,
+#                  so a year it no longer lists has no version and is fetched unconditionally.
 #
 # An id whose version cannot be read is omitted from the output, which leaves its caller to fetch
 # unconditionally. Nothing here is allowed to block a download.
@@ -32,7 +35,7 @@ PROBE="--retry 0 --max-time ${PROBE_TIMEOUT:-30}"
 
 NAP=https://www.cciss.it/nap/mmtis/public
 DBP=https://data.mobilitaetsverbuende.at/api/public/v1
-export MV_YEAR="${MV_YEAR:-2026}"
+export MV_YEAR="${MV_YEAR:-}"
 
 usage() { echo "usage: feed-version.sh rap|dbp <id>..." >&2; exit 2; }
 [ "$#" -ge 2 ] || usage

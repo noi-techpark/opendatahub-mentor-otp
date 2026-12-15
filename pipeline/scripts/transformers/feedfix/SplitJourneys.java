@@ -148,8 +148,8 @@ public final class SplitJourneys {
     /// ServiceJourneys and this pass has to see all of them, because whether a journey is the half
     /// of a split train is not decidable until the other half is found.
     ///
-    /// The journey's ID is deliberately NOT retained. A candidate pair is re-loaded by full key at
-    /// emit time, and there are thousands of those against a million journeys.
+    /// The journey's ID is deliberately NOT retained. A candidate pair is re-loaded by full key for
+    /// its ids and at emit time, and there are thousands of those against a million journeys.
     private static final class Ends {
         long[] key = new long[1 << 16];
         int[] firstStation = new int[1 << 16];
@@ -293,10 +293,11 @@ public final class SplitJourneys {
         // recall number cannot tell them apart.
         List<Candidate> proposed = withDates(match(ends, census), ends, daySets, census);
         score(proposed, ends, published, indexOfWanted, lineOfWanted, census, true);
-        List<Candidate> keyOrder = reduce(proposed, ends, new Census(), false);
+        Map<Integer, String> ids = idsOf(db, txn, proposed, ends);
+        List<Candidate> keyOrder = reduce(proposed, ends, ids, new Census(), false);
         for (Candidate c : keyOrder) census.daysCoveredKeyOrder += c.days().size();
         census.pairsKeyOrder = keyOrder.size();
-        List<Candidate> candidates = reduce(proposed, ends, census, true);
+        List<Candidate> candidates = reduce(proposed, ends, ids, census, true);
         for (Candidate c : candidates) census.daysCovered += c.days().size();
         score(candidates, ends, published, indexOfWanted, lineOfWanted, census, false);
         List<JourneyMeeting> meetings = emit(db, txn, candidates, ends, published, lineOfWanted,
@@ -392,8 +393,9 @@ public final class SplitJourneys {
     /// claims the widest pairings first keeps a 65-day Swiss half from being paired with a 4-day
     /// Austrian one while a 59-day one is on offer.
     ///
-    /// The wait comes third and the store key is the tie-break of LAST resort — it is there to make
-    /// the order total, not to make it good.
+    /// The wait comes third and the two journey ids are the tie-break of LAST resort — they are
+    /// there to make the order total and the same whichever store the journeys sit in, not to make
+    /// it good.
     ///
     /// One successor rather than the feed's one-to-many. Where ÖBB writes two meetings it is writing
     /// them to two COPIES of the onward run, one under each operator's code, and the coupler reduces
@@ -405,14 +407,16 @@ public final class SplitJourneys {
     ///        greedy is not a maximum matching, so a better ordering can produce FEWER pairs, and
     ///        "fewer pairs" and "less service covered" are not the same claim. Both totals are
     ///        reported and the day-aware one is what the pass uses.
-    private static List<Candidate> reduce(List<Candidate> candidates, Ends ends, Census census,
-            boolean dayAware) {
+    private static List<Candidate> reduce(List<Candidate> candidates, Ends ends,
+            Map<Integer, String> ids, Census census, boolean dayAware) {
         List<Candidate> ordered = new ArrayList<>(candidates);
         java.util.Comparator<Candidate> order = java.util.Comparator
                 .comparingInt((Candidate c) -> ends.days[c.from()] == ends.days[c.to()] ? 0 : 1);
         if (dayAware) order = order.thenComparingInt(c -> -c.days().size());
         ordered.sort(order
                 .thenComparingInt(Candidate::waitSec)
+                .thenComparing(c -> ids.get(c.from()))
+                .thenComparing(c -> ids.get(c.to()))
                 .thenComparingLong(c -> ends.key[c.from()])
                 .thenComparingLong(c -> ends.key[c.to()]));
         Set<Integer> hasSuccessor = new HashSet<>();
@@ -431,6 +435,19 @@ public final class SplitJourneys {
             out.add(c);
         }
         return out;
+    }
+
+    /// The id of every journey a candidate names, by its index in `ends`.
+    private static Map<Integer, String> idsOf(Store db, Txn txn, List<Candidate> candidates,
+            Ends ends) {
+        Map<Integer, String> ids = new HashMap<>();
+        for (Candidate c : candidates) {
+            for (int j : new int[] {c.from(), c.to()}) {
+                ids.computeIfAbsent(j, k -> ((ServiceJourney) db.loadObjectByFullKey(txn, ends.key[k]))
+                        .getId());
+            }
+        }
+        return ids;
     }
 
     /// The wait at the split station on ONE timeline, or -1 when the two are never within a day of

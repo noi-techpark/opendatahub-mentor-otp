@@ -118,7 +118,11 @@ public class TestSplitJourneys {
         journey("L", "at:obb:Line:10CH1:", NUM2, DT_NEXT, SG_DEPART, "00:10:00", ZRH, "01:30:00"),
     };
 
-    private static final String FRAMES = ("""
+    private static final String FRAMES = frames(JOURNEYS);
+
+    /// The fixture's frames around a set of journeys.
+    private static String frames(String[] journeys) {
+        return ("""
         <SiteFrame id="site" version="1"><stopPlaces>
           <StopPlace id="at:obb:StopPlace:linz" version="1"><Name>Linz Hbf</Name></StopPlace>
           <StopPlace id="ch:23016:20309" version="1"><Name>St.Margrethen Bahnhof</Name></StopPlace>
@@ -176,21 +180,14 @@ public class TestSplitJourneys {
             </UicOperatingPeriod>
           </operatingPeriods>
         </ServiceCalendar></ServiceCalendarFrame>
-        """).formatted(LINZ, SG_ARRIVE, SG_DEPART, ZRH, P, patterns(), journeys(), DT1, DT_NEXT,
-                DT_OTHER, NUM, NUM2);
-
-    private static String patterns() {
-        return part(0);
-    }
-
-    private static String journeys() {
-        return part(1);
+        """).formatted(LINZ, SG_ARRIVE, SG_DEPART, ZRH, P, part(journeys, 0), part(journeys, 1),
+                DT1, DT_NEXT, DT_OTHER, NUM, NUM2);
     }
 
     /// Half of each generated block: 0 is the pattern, 1 is the journey.
-    private static String part(int which) {
+    private static String part(String[] journeys, int which) {
         StringBuilder b = new StringBuilder();
-        for (String block : JOURNEYS) {
+        for (String block : journeys) {
             int at = block.indexOf("<ServiceJourney id=");
             b.append(which == 0 ? block.substring(0, at) : block.substring(at));
         }
@@ -238,6 +235,35 @@ public class TestSplitJourneys {
                 "the ref names the class the id names, or the store files it under Journey");
         Check.equals("1", stitched.getToJourneyRef().getVersion(),
                 "the ref carries the journey's own version");
+    }
+
+    /// One arriving half and two departing ones that rank equal: one number, one DayType, the same
+    /// wait. The half whose id sorts later is stored first.
+    private static final String[] TIED = {
+        journey("X", "at:obb:Line:10A11:", NUM, DT1, LINZ, "20:00:00", SG_ARRIVE, "21:00:00"),
+        journey("Yb", "at:obb:Line:10CH1:", NUM, DT1, SG_DEPART, "21:05:00", ZRH, "22:00:00"),
+        journey("Ya", "at:obb:Line:10CH1:", NUM, DT1, SG_DEPART, "21:05:00", ZRH, "22:30:00"),
+    };
+
+    /// Of two pairs that rank equal, the one whose ids sort first is stitched, whichever half the
+    /// store holds first.
+    ///
+    /// The store keys broke this tie, so the same feed loaded into two stores paired some halves
+    /// differently.
+    public static void testATieGoesToTheJourneyWhoseIdSortsFirst(TestStore db) throws Exception {
+        db.loadNetex(frames(TIED));
+        TestStore target = db.runDbToDb(StitchSplitJourneys::apply);
+
+        Set<String> pairs = new TreeSet<>();
+        try (Txn txn = target.store.roTxn()) {
+            for (Object o : target.store.iterOnlyObjects(txn, JourneyMeeting.class)) {
+                JourneyMeeting jm = (JourneyMeeting) o;
+                if (!jm.getFromJourneyRef().getRef().equals("at:obb:ServiceJourney:X:")) continue;
+                pairs.add(jm.getFromJourneyRef().getRef() + " -> " + jm.getToJourneyRef().getRef());
+            }
+        }
+        Check.equals(Set.of("at:obb:ServiceJourney:X: -> at:obb:ServiceJourney:Ya:"), pairs,
+                "the arriving half continues as Ya, stored after Yb");
     }
 
     /// The whole-day component of the wait is removed, or a night train reads as arriving a day
