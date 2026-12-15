@@ -23,6 +23,8 @@ import { routingQuery } from '@otp-react-redux/lib/actions/api'
 interface Props {
   query: any
   className?: string
+  fromLabel?: string
+  toLabel?: string
   place: Place | MapboxGeoJSONFeature
   setLocation: SetLocationHandler
   handlePlanTripClick: () => void
@@ -33,6 +35,8 @@ interface Props {
 
 const NoiFromToPicker = ({
   className,
+  fromLabel,
+  toLabel,
   place,
   setLocation,
   handlePlanTripClick,
@@ -67,7 +71,7 @@ const NoiFromToPicker = ({
       <FromToStyled.FromToPickerSpan>
         <FromToStyled.LocationPickerSpan>
           <LocationFrom aria-hidden height="0.9em" width="0.9em" />
-          <FromToStyled.Button onClick={useCallback(() => {
+          <FromToStyled.Button type="button" onClick={useCallback(() => {
           handlePlanTripClick && handlePlanTripClick()
           clearLocation({ locationType: 'from' })
           setIsPlanning(true)
@@ -75,12 +79,12 @@ const NoiFromToPicker = ({
           setMainPanelContent(null)
           setLocation({ location, locationType: 'from', reverseGeocode: false })
         }, [location, setLocation, clearLocation, setIsPlanning, setMainPanelContent])}>
-            <FormattedMessage id="otpUi.FromToLocationPicker.from" />
+            {fromLabel || <FormattedMessage id="otpUi.FromToLocationPicker.from" />}
           </FromToStyled.Button>
         </FromToStyled.LocationPickerSpan>
         <FromToStyled.LocationPickerSpan>
           <LocationTo aria-hidden height="0.9em" width="0.9em" />
-          <FromToStyled.Button onClick={useCallback(() => {
+          <FromToStyled.Button type="button" onClick={useCallback(() => {
           handlePlanTripClick && handlePlanTripClick()
           clearLocation({ locationType: 'to' })
           setIsPlanning(true)
@@ -88,7 +92,7 @@ const NoiFromToPicker = ({
           setMainPanelContent(null)
           setLocation({ location, locationType: 'to', reverseGeocode: false })
         }, [location, setLocation, clearLocation, setIsPlanning, setMainPanelContent])}>
-            <FormattedMessage id="otpUi.FromToLocationPicker.to" />
+            {toLabel || <FormattedMessage id="otpUi.FromToLocationPicker.to" />}
           </FromToStyled.Button>
         </FromToStyled.LocationPickerSpan>
       </FromToStyled.FromToPickerSpan>

@@ -112,9 +112,11 @@
     font-size: 16px;
     font-weight: 600;
 
-    &:enabled:hover {
-      background: #fff;
-      color: #000;
+    @media (hover: hover) and (pointer: fine) {
+      &:enabled:hover {
+        background: #393939;
+        color: #fff;
+      }
     }
 
     &:enabled:active {
@@ -163,8 +165,7 @@
 
   @media (max-height: 680px) {
     &__content {
-      align-self: start;
-      padding-bottom: 170px;
+      padding-block: 12px;
     }
   }
 }

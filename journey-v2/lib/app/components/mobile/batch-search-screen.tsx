@@ -16,6 +16,7 @@ import MobileNavigationBar from './navigation-bar'
 
 interface Props {
   intl: IntlShape
+  initiallyExpanded?: boolean
 }
 
 /**
@@ -27,7 +28,7 @@ interface Props {
  */
 class BatchSearchScreen extends Component<Props> {
   state = {
-    expanded: true,
+    expanded: this.props.initiallyExpanded !== false,
     planTripClicked: false
   }
 
@@ -75,7 +76,7 @@ class BatchSearchScreen extends Component<Props> {
             id: 'components.BatchSearchScreen.header'
           })}
         />
-        <main tabIndex={-1}>
+        <main className={expanded || this.props.initiallyExpanded !== false ? "mobile-trip-in-progress" : undefined} tabIndex={-1}>
           <div
             className={`batch-search-settings mobile-trip-form${expanded ? ' mobile-trip-form--expanded' : ''}`}
             onFocusCapture={this.expandForSearch}
@@ -94,7 +95,8 @@ class BatchSearchScreen extends Component<Props> {
             </button>
             <LocationField
               inputPlaceholder={intl.formatMessage({
-                id: 'components.LocationSearch.setOrigin'
+                id: 'components.MobileTripFields.origin',
+                defaultMessage: 'Your position'
               })}
               isRequired
               LocationIconComponent={LocationFieldIcon}
@@ -104,7 +106,8 @@ class BatchSearchScreen extends Component<Props> {
             />
             <LocationField
               inputPlaceholder={intl.formatMessage({
-                id: 'components.LocationSearch.setDestination'
+                id: 'components.MobileTripFields.destination',
+                defaultMessage: 'Where are we going?'
               })}
               isRequired
               LocationIconComponent={LocationFieldIcon}

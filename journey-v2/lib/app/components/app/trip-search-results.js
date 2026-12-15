@@ -8,7 +8,11 @@ import { useIntl } from 'react-intl'
 import { useDispatch, useSelector } from 'react-redux'
 import React, { useEffect, useState } from 'react'
 
-import { clearActiveSearch, resetForm } from '@otp-react-redux/lib/actions/form'
+import {
+  clearActiveSearch,
+  resetForm,
+  updateQueryTimeIfLeavingNow
+} from '@otp-react-redux/lib/actions/form'
 import {
   setActiveItinerary,
   setActiveLeg
@@ -26,7 +30,10 @@ import {
   sortItineraries
 } from '@otp-react-redux/lib/util/state'
 
-import { Edit } from '../../icons/nav'
+import { routingQuery } from '@otp-react-redux/lib/actions/api'
+import { RoutingQueryCallResult } from '@otp-react-redux/lib/actions/api-constants'
+import TripCalendar from './trip-calendar'
+import TripModeControls from './trip-mode-controls'
 import TransportModeIcon from '../../icons/transport-mode-icon'
 import NextFlightSuggestion from './next-flight-suggestion'
 import TripDetail, { getTripOptionKey } from './trip-detail'
@@ -136,6 +143,7 @@ export default function TripSearchResults({ mobile = false }) {
   const itineraries = useSelector(getActiveItineraries)
   const config = useSelector((state) => state.otp.config)
   const [filters, setFilters] = useState([])
+  const [editing, setEditing] = useState(false)
   const [sort, setSort] = useState('BEST')
   const searchId = useSelector((state) => state.otp.activeSearchId)
   const [detailedIndex, setDetailedIndex] = useState(() => {
@@ -229,11 +237,10 @@ export default function TripSearchResults({ mobile = false }) {
         </button>
         <div>
           <div className="trip-results-route">{route}</div>
-          <button className="trip-results-edit" onClick={edit} type="button">
-            {/* Pencil with underline from the design (was the ✎ character). */}
-            {schedule} <Edit aria-hidden="true" />
-            <span className="sr-only"> {text('edit')}</span>
-          </button>
+          <TripCalendar
+            onOpen={() => setEditing(true)}
+            triggerLabel={schedule}
+          />
         </div>
         <label className="trip-results-sort">
           <SortAmountDown aria-hidden="true" size={18} />
@@ -250,6 +257,30 @@ export default function TripSearchResults({ mobile = false }) {
           </select>
         </label>
       </div>
+      {editing && (
+        <div className="trip-form-controls trip-results-editor">
+          <TripModeControls showAccessibility />
+          <button
+            className="trip-results-run-search"
+            onClick={() => {
+              dispatch(updateQueryTimeIfLeavingNow())
+              if (
+                dispatch(routingQuery()) ===
+                RoutingQueryCallResult.INVALID_MODE_SELECTION
+              ) {
+                window.alert(
+                  intl.formatMessage({
+                    id: 'components.BatchSettings.invalidModeSelection'
+                  })
+                )
+              }
+            }}
+            type="button"
+          >
+            {intl.formatMessage({ id: 'components.DesktopTrip.search' })}
+          </button>
+        </div>
+      )}
       <div
         aria-label={text('modes')}
         className="trip-results-modes"

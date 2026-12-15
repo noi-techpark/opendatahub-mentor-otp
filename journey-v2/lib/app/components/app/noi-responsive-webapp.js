@@ -45,6 +45,8 @@ import PopupWrapper from '@otp-react-redux/lib/components/app/popup'
 import SessionTimeout from '@otp-react-redux/lib/components/app/session-timeout'
 
 import PlanningObserver from './planning-observer'
+import { MobileMapSettingsProvider } from '../map/mobile-map-settings'
+import NearbyScreen from '../mobile/nearby-screen'
 import { TripResultsMapSummary } from './trip-search-results'
 import ViewSwitcher from './view-switcher'
 import {
@@ -227,7 +229,7 @@ class NoiResponsiveWebapp extends Component {
     if (setPopupContent) setPopupContent(null)
   }
 
-  renderDesktopView = () => {
+  renderDesktopView = (nearbyPanel, nearbyMapContent) => {
     const { isViewingStop, mainPanelContent, popupContent, sessionTimeoutSeconds } = this.props
     const { MainControls, MainPanel, MapWindows } = this.context
 
@@ -248,13 +250,15 @@ class NoiResponsiveWebapp extends Component {
             </header>
             <ViewSwitcher />
             <main tabIndex={-1}>
-              <MainPanel />
+              {nearbyPanel || <MainPanel />}
             </main>
           </div>
           <div className="desktop-planner__map">
             {MainControls && <MainControls />}
             {MapWindows && <MapWindows />}
-            <Map />
+            <MobileMapSettingsProvider desktop>
+              <Map mapContent={nearbyMapContent} />
+            </MobileMapSettingsProvider>
             {!mainPanelContent && !isViewingStop && <TripResultsMapSummary />}
           </div>
           {sessionTimeoutSeconds && <SessionTimeout />}
@@ -282,7 +286,9 @@ class NoiResponsiveWebapp extends Component {
         <>
           <PopupWrapper content={popupContent} hideModal={this._hidePopup} />
           <PlanningObserver />
-          <MobileMain />
+          <MobileMapSettingsProvider>
+            {mainPanelContent === MainPanelContent.NEARBY_VIEW ? <NearbyScreen /> : <MobileMain />}
+          </MobileMapSettingsProvider>
           {showViewSwitcher && (
             <div className="mobile-view-switcher">
               <ViewSwitcher />
@@ -294,7 +300,11 @@ class NoiResponsiveWebapp extends Component {
   }
 
   render() {
-    return isMobile() ? this.renderMobileView() : this.renderDesktopView()
+    if (isMobile()) return this.renderMobileView()
+    if (this.props.mainPanelContent === MainPanelContent.NEARBY_VIEW) {
+      return <NearbyScreen renderDesktop={this.renderDesktopView} />
+    }
+    return this.renderDesktopView()
   }
 }
 
@@ -461,7 +471,7 @@ class RouterWrapperWithAuth0 extends Component {
                               content={popupContent}
                               hideModal={() => setPopupContent(null)}
                             />
-                            <AppMenu />
+                            <AppMenu stayOnCurrentMap />
                             <components.Map />
                           </>
                         )}

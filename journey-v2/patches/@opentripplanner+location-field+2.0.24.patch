@@ -1,0 +1,447 @@
+diff --git a/node_modules/@opentripplanner/location-field/lib/index.js b/node_modules/@opentripplanner/location-field/lib/index.js
+--- a/node_modules/@opentripplanner/location-field/lib/index.js
++++ b/node_modules/@opentripplanner/location-field/lib/index.js
+@@ -134,6 +134,8 @@
+     title: displayName
+   });
+ }
++
++const GeocodedOptionActionContext = exports.GeocodedOptionActionContext = _react.default.createContext(null);
+ 
+ const LocationField = ({
+   addLocationSearch = () => {},
+@@ -384,12 +386,15 @@
+    */
+ 
+ 
++  const favoriteOptions = _react.default.useContext(GeocodedOptionActionContext);
++  const renderGeocodedOptionAction = favoriteOptions && favoriteOptions.renderFeatureAction;
++
+   const onBlurFormGroup = e => {
+     // IE does not use relatedTarget, so this check handles cross-browser support.
+     // see https://stackoverflow.com/a/49325196/915811
+     const target = e.relatedTarget !== null ? e.relatedTarget : document.activeElement;
+ 
+-    if (!target || target.getAttribute("role") !== "option") {
++    if (!target || (target.getAttribute("role") !== "option" && !target.closest("[data-location-option-action]"))) {
+       // Hide the menu and messages, but:
+       // - don't remove features,
+       //   so that when the component gets focus again later, these features are shown
+@@ -480,9 +485,20 @@
+         break;
+ 
+       case "Escape":
+-      case "Tab":
+         closeMenu();
+         break;
++
++      case "Tab": {
++        const action = !evt.shiftKey && renderGeocodedOptionAction &&
++          document.getElementById(listBoxId) && document.getElementById(listBoxId).querySelector("[data-location-option-action]");
++        if (action) {
++          evt.preventDefault();
++          action.focus();
++        } else {
++          closeMenu();
++        }
++        break;
++      }
+       // Any other key pressed: clear active selection
+ 
+       default:
+@@ -561,6 +577,7 @@
+     classNames.push(`layer-${layer}`); // Create and return the option menu item
+ 
+     return /*#__PURE__*/_react.default.createElement(_options.Option, {
++      action: renderGeocodedOptionAction && renderGeocodedOptionAction(feature, main),
+       classes: classNames.join(" "),
+       color: layerColorMap[layer],
+       icon: operatorIcon || /*#__PURE__*/_react.default.createElement(GeocodedOptionIconComponent, {
+@@ -568,7 +585,7 @@
+       }),
+       id: getOptionId(itemIndex),
+       isActive: itemIndex === activeIndex,
+-      key: optionKey++,
++      key: renderGeocodedOptionAction ? "geocoded-" + itemIndex : optionKey++,
+       onClick: locationSelected,
+       title: main,
+       subTitle: secondary,
+@@ -591,6 +608,55 @@
+   const locationSelectedLookup = {}; // maps itemIndex to a location selection handler (for use by the onKeyDown method)
+-
++
+   const userLocationRenderData = showUserSettings ? userLocationsAndRecentPlaces.map(loc => (0, _options.getRenderData)(loc, setLocation, UserLocationIconComponent, intl)) : [];
++  const query = (stateValue || "").trim().toLocaleLowerCase(intl.locale);
++  const matchingFavorites = favoriteOptions ? favoriteOptions.favorites.filter((place) =>
++    Array.isArray(place.coordinates) && place.coordinates.length === 2 &&
++    place.coordinates.every(Number.isFinite) &&
++    [place.name, place.address].some((value) =>
++      typeof value === "string" && value.toLocaleLowerCase(intl.locale).includes(query)
++    )
++  ).sort((first, second) => {
++    const exactMatch = (place) => query !== "" && typeof place.name === "string" &&
++      place.name.trim().toLocaleLowerCase(intl.locale) === query;
++    return Number(exactMatch(second)) - Number(exactMatch(first));
++  }) : [];
++
++  if (matchingFavorites.length) {
++    menuItems.push(_react.default.createElement(S.MenuGroupHeader, {
++      as: headingType,
++      key: "favorite-places-heading"
++    }, _react.default.createElement(_reactIntl.FormattedMessage, {
++      id: "components.SearchFavorites.title",
++      defaultMessage: "Favourites"
++    })));
++
++    matchingFavorites.forEach((place) => {
++      const index = itemIndex++;
++      const [lon, lat] = place.coordinates;
++      const location = { lon, lat, name: place.name };
++      if (place.stopId) {
++        location.id = place.stopId;
++        location.type = "stop";
++      }
++      const select = () => setLocation(location, "SAVED");
++      locationSelectedLookup[index] = select;
++      menuItems.push(_react.default.createElement(_options.Option, {
++        action: favoriteOptions.renderAction(place),
++        id: getOptionId(index),
++        isActive: index === activeIndex,
++        key: "favorite-" + place.key,
++        onClick: select,
++        title: place.name,
++        subTitle: place.address !== place.name ? place.address : undefined
++      }));
++    });
++  }
++
++  const favoriteKeys = new Set(matchingFavorites.map((place) => place.key));
++  const visibleFeatures = favoriteKeys.size ? geocodedFeatures.filter((feature) =>
++    !favoriteKeys.has(favoriteOptions.getFeatureKey(feature, (0, _utils.generateLabel)(feature.properties).main))
++  ) : geocodedFeatures;
++
+   /* 0) Include user saved locations if the typed text contains those locations name. */
+-
++
+   if (showUserSettings) {
+@@ -604,12 +670,12 @@
+   /* 1) Process geocode search result option(s) */
+-
++
+-
++
+-  if (geocodedFeatures.length > 0) {
++  if (visibleFeatures.length > 0) {
+     const {
+       otherFeatures,
+       stationFeatures,
+       stopFeatures
+-    } = getFeaturesByCategoryWithLimit(geocodedFeatures, suggestionCount, sortByDistance, preferredLayers); // If no categories of features are returned, this variable is used to
++    } = getFeaturesByCategoryWithLimit(visibleFeatures, suggestionCount, sortByDistance, preferredLayers); // If no categories of features are returned, this variable is used to
+     // avoid displaying headers
+-
++
+     const transitFeaturesPresent = stopFeatures.length > 0 || stationFeatures.length > 0; // Iterate through the geocoder results
+@@ -841,6 +907,12 @@
+   return /*#__PURE__*/_react.default.createElement(S.InputGroup, {
+     className: className,
+     onBlur: onBlurFormGroup,
++    onKeyDown: event => {
++      if (event.key === "Escape" && event.target.closest("[data-location-option-action]")) {
++        inputRef.current.focus();
++        closeMenu();
++      }
++    },
+     role: "group"
+   }, /*#__PURE__*/_react.default.createElement(S.DropdownButton, {
+     "aria-controls": listBoxId,
+@@ -863,7 +935,7 @@
+     value: statusMessages
+   })), /*#__PURE__*/_react.default.createElement(ItemList // Hide the list from screen readers if no enabled options are shown.
+   , {
+-    "aria-hidden": hasNoEnabledOptions || !menuVisible,
++    "aria-hidden": hasNoEnabledOptions || !isExpanded,
+     "aria-label": intl.formatMessage({
+       defaultMessage: "Suggested locations",
+       description: "Text to show as a label for the dropdown list of locations",
+diff --git a/node_modules/@opentripplanner/location-field/lib/options.js b/node_modules/@opentripplanner/location-field/lib/options.js
+--- a/node_modules/@opentripplanner/location-field/lib/options.js
++++ b/node_modules/@opentripplanner/location-field/lib/options.js
+@@ -64,6 +64,7 @@
+ 
+ const MenuItem = ({
+   active = false,
++  as,
+   children,
+   disabled = false,
+   id,
+@@ -75,6 +76,7 @@
+   AT hear all options - see https://react-spectrum.adobe.com/blog/building-a-combobox.html#voiceover */
+   ,
+   "aria-live": active ? "assertive" : "off",
++  as: as,
+   active: active,
+   id: id,
+   onClick: disabled ? null : onClick,
+@@ -86,6 +88,7 @@
+ exports.MenuItem = MenuItem;
+ 
+ function Option({
++  action,
+   classes = "",
+   color = null,
+   disabled = false,
+@@ -98,7 +101,8 @@
+   subTitle = null,
+   title = null
+ }) {
+-  return /*#__PURE__*/_react.default.createElement(MenuItem, {
++  const option = /*#__PURE__*/_react.default.createElement(MenuItem, {
++    as: action ? "div" : undefined,
+     active: isActive,
+     disabled: disabled,
+     id: id,
+@@ -112,6 +116,10 @@
+   }, icon), /*#__PURE__*/_react.default.createElement(S.OptionContent, null, title, subTitle && /*#__PURE__*/_react.default.createElement(S.OptionSubTitle, null, /*#__PURE__*/_react.default.createElement(S.HiddenContent, null, ", "), subTitle), showSecondaryLabels && (secondaryLabels === null || secondaryLabels === void 0 ? void 0 : secondaryLabels.slice(0, 5).map((label, idx) => /*#__PURE__*/_react.default.createElement(S.OptionAltLabel, {
+     key: idx
+   }, /*#__PURE__*/_react.default.createElement(S.HiddenContent, null, ", "), label))))));
++  return action ? _react.default.createElement("li", {
++    role: "presentation",
++    style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto" }
++  }, option, action) : option;
+ }
+ 
+ function TransitStopOption({
+diff --git a/node_modules/@opentripplanner/location-field/esm/index.js b/node_modules/@opentripplanner/location-field/esm/index.js
+--- a/node_modules/@opentripplanner/location-field/esm/index.js
++++ b/node_modules/@opentripplanner/location-field/esm/index.js
+@@ -106,6 +106,8 @@
+     title: displayName
+   });
+ }
++
++export const GeocodedOptionActionContext = React.createContext(null);
+ 
+ var LocationField = function LocationField(_ref2) {
+   var _ref2$addLocationSear = _ref2.addLocationSearch,
+@@ -420,12 +422,15 @@
+    */
+ 
+ 
++  const favoriteOptions = React.useContext(GeocodedOptionActionContext);
++  const renderGeocodedOptionAction = favoriteOptions && favoriteOptions.renderFeatureAction;
++
+   var onBlurFormGroup = function onBlurFormGroup(e) {
+     // IE does not use relatedTarget, so this check handles cross-browser support.
+     // see https://stackoverflow.com/a/49325196/915811
+     var target = e.relatedTarget !== null ? e.relatedTarget : document.activeElement;
+ 
+-    if (!target || target.getAttribute("role") !== "option") {
++    if (!target || (target.getAttribute("role") !== "option" && !target.closest("[data-location-option-action]"))) {
+       // Hide the menu and messages, but:
+       // - don't remove features,
+       //   so that when the component gets focus again later, these features are shown
+@@ -516,9 +521,20 @@
+         break;
+ 
+       case "Escape":
+-      case "Tab":
+         closeMenu();
+         break;
++
++      case "Tab": {
++        const action = !evt.shiftKey && renderGeocodedOptionAction &&
++          document.getElementById(listBoxId) && document.getElementById(listBoxId).querySelector("[data-location-option-action]");
++        if (action) {
++          evt.preventDefault();
++          action.focus();
++        } else {
++          closeMenu();
++        }
++        break;
++      }
+       // Any other key pressed: clear active selection
+ 
+       default:
+@@ -596,6 +612,7 @@
+     classNames.push("layer-".concat(layer)); // Create and return the option menu item
+ 
+     return /*#__PURE__*/React.createElement(Option, {
++      action: renderGeocodedOptionAction && renderGeocodedOptionAction(feature, main),
+       classes: classNames.join(" "),
+       color: layerColorMap[layer],
+       icon: operatorIcon || /*#__PURE__*/React.createElement(GeocodedOptionIconComponent, {
+@@ -603,7 +620,7 @@
+       }),
+       id: getOptionId(itemIndex),
+       isActive: itemIndex === activeIndex,
+-      key: optionKey++,
++      key: renderGeocodedOptionAction ? "geocoded-" + itemIndex : optionKey++,
+       onClick: locationSelected,
+       title: main,
+       subTitle: secondary,
+@@ -628,6 +645,55 @@
+   var userLocationRenderData = showUserSettings ? userLocationsAndRecentPlaces.map(function (loc) {
+     return getRenderData(loc, setLocation, UserLocationIconComponent, intl);
+   }) : [];
++  const query = (stateValue || "").trim().toLocaleLowerCase(intl.locale);
++  const matchingFavorites = favoriteOptions ? favoriteOptions.favorites.filter((place) =>
++    Array.isArray(place.coordinates) && place.coordinates.length === 2 &&
++    place.coordinates.every(Number.isFinite) &&
++    [place.name, place.address].some((value) =>
++      typeof value === "string" && value.toLocaleLowerCase(intl.locale).includes(query)
++    )
++  ).sort((first, second) => {
++    const exactMatch = (place) => query !== "" && typeof place.name === "string" &&
++      place.name.trim().toLocaleLowerCase(intl.locale) === query;
++    return Number(exactMatch(second)) - Number(exactMatch(first));
++  }) : [];
++
++  if (matchingFavorites.length) {
++    menuItems.push(React.createElement(S.MenuGroupHeader, {
++      as: headingType,
++      key: "favorite-places-heading"
++    }, React.createElement(FormattedMessage, {
++      id: "components.SearchFavorites.title",
++      defaultMessage: "Favourites"
++    })));
++
++    matchingFavorites.forEach((place) => {
++      const index = itemIndex++;
++      const [lon, lat] = place.coordinates;
++      const location = { lon, lat, name: place.name };
++      if (place.stopId) {
++        location.id = place.stopId;
++        location.type = "stop";
++      }
++      const select = () => setLocation(location, "SAVED");
++      locationSelectedLookup[index] = select;
++      menuItems.push(React.createElement(Option, {
++        action: favoriteOptions.renderAction(place),
++        id: getOptionId(index),
++        isActive: index === activeIndex,
++        key: "favorite-" + place.key,
++        onClick: select,
++        title: place.name,
++        subTitle: place.address !== place.name ? place.address : undefined
++      }));
++    });
++  }
++
++  const favoriteKeys = new Set(matchingFavorites.map((place) => place.key));
++  const visibleFeatures = favoriteKeys.size ? geocodedFeatures.filter((feature) =>
++    !favoriteKeys.has(favoriteOptions.getFeatureKey(feature, generateLabel(feature.properties).main))
++  ) : geocodedFeatures;
++
+   /* 0) Include user saved locations if the typed text contains those locations name. */
+-
++
+   if (showUserSettings) {
+@@ -643,8 +709,8 @@
+   /* 1) Process geocode search result option(s) */
+-
++
+-
++
+-  if (geocodedFeatures.length > 0) {
+-    var _getFeaturesByCategor2 = getFeaturesByCategoryWithLimit(geocodedFeatures, suggestionCount, sortByDistance, preferredLayers),
++  if (visibleFeatures.length > 0) {
++    var _getFeaturesByCategor2 = getFeaturesByCategoryWithLimit(visibleFeatures, suggestionCount, sortByDistance, preferredLayers),
+         otherFeatures = _getFeaturesByCategor2.otherFeatures,
+         stationFeatures = _getFeaturesByCategor2.stationFeatures,
+         stopFeatures = _getFeaturesByCategor2.stopFeatures; // If no categories of features are returned, this variable is used to
+@@ -884,6 +950,12 @@
+   return /*#__PURE__*/React.createElement(S.InputGroup, {
+     className: className,
+     onBlur: onBlurFormGroup,
++    onKeyDown: event => {
++      if (event.key === "Escape" && event.target.closest("[data-location-option-action]")) {
++        inputRef.current.focus();
++        closeMenu();
++      }
++    },
+     role: "group"
+   }, /*#__PURE__*/React.createElement(S.DropdownButton, {
+     "aria-controls": listBoxId,
+@@ -906,7 +978,7 @@
+     value: statusMessages
+   })), /*#__PURE__*/React.createElement(ItemList // Hide the list from screen readers if no enabled options are shown.
+   , {
+-    "aria-hidden": hasNoEnabledOptions || !menuVisible,
++    "aria-hidden": hasNoEnabledOptions || !isExpanded,
+     "aria-label": intl.formatMessage({
+       defaultMessage: "Suggested locations",
+       description: "Text to show as a label for the dropdown list of locations",
+diff --git a/node_modules/@opentripplanner/location-field/esm/options.js b/node_modules/@opentripplanner/location-field/esm/options.js
+--- a/node_modules/@opentripplanner/location-field/esm/options.js
++++ b/node_modules/@opentripplanner/location-field/esm/options.js
+@@ -30,6 +30,7 @@
+ export var MenuItem = function MenuItem(_ref2) {
+   var _ref2$active = _ref2.active,
+       active = _ref2$active === void 0 ? false : _ref2$active,
++      as = _ref2.as,
+       children = _ref2.children,
+       _ref2$disabled = _ref2.disabled,
+       disabled = _ref2$disabled === void 0 ? false : _ref2$disabled,
+@@ -43,6 +44,7 @@
+     AT hear all options - see https://react-spectrum.adobe.com/blog/building-a-combobox.html#voiceover */
+     ,
+     "aria-live": active ? "assertive" : "off",
++    as: as,
+     active: active,
+     id: id,
+     onClick: disabled ? null : onClick,
+@@ -52,7 +54,8 @@
+   }, children);
+ };
+ export function Option(_ref3) {
+-  var _ref3$classes = _ref3.classes,
++  var action = _ref3.action,
++      _ref3$classes = _ref3.classes,
+       classes = _ref3$classes === void 0 ? "" : _ref3$classes,
+       _ref3$color = _ref3.color,
+       color = _ref3$color === void 0 ? null : _ref3$color,
+@@ -72,7 +75,8 @@
+       subTitle = _ref3$subTitle === void 0 ? null : _ref3$subTitle,
+       _ref3$title = _ref3.title,
+       title = _ref3$title === void 0 ? null : _ref3$title;
+-  return /*#__PURE__*/React.createElement(MenuItem, {
++  const option = /*#__PURE__*/React.createElement(MenuItem, {
++    as: action ? "div" : undefined,
+     active: isActive,
+     disabled: disabled,
+     id: id,
+@@ -88,6 +92,10 @@
+       key: idx
+     }, /*#__PURE__*/React.createElement(S.HiddenContent, null, ", "), label);
+   })))));
++  return action ? React.createElement("li", {
++    role: "presentation",
++    style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto" }
++  }, option, action) : option;
+ }
+ export function TransitStopOption(_ref4) {
+   var id = _ref4.id,
+diff --git a/node_modules/@opentripplanner/location-field/lib/index.d.ts b/node_modules/@opentripplanner/location-field/lib/index.d.ts
+--- a/node_modules/@opentripplanner/location-field/lib/index.d.ts
++++ b/node_modules/@opentripplanner/location-field/lib/index.d.ts
+@@ -2,6 +2,19 @@
+ import * as S from "./styled";
+ import { LocationFieldProps } from "./types";
+ declare const LocationField: ({ addLocationSearch, autoFocus, className, clearButtonIcon, clearLocation, currentPosition, currentPositionIcon, currentPositionUnavailableIcon, findNearbyStops, GeocodedOptionIconComponent, geocoderConfig, getCurrentPosition, hideExistingValue, initialSearchResults, inputPlaceholder, isRequired, isStatic, isValid, layerColorMap, location, LocationIconComponent, locationType, nearbyStops, onLocationSelected, onTextInputClick, operatorIconMap, preferredLayers, sessionOptionIcon, sessionSearches, showClearButton, showSecondaryLabels, showUserSettings, sortByDistance, stopOptionIcon, stopsIndex, suggestionCount, suggestionHeadingType: headingType, suppressNearby, UserLocationIconComponent, userLocationsAndRecentPlaces }: LocationFieldProps) => React.ReactElement;
++interface FavoriteOption {
++    key: string;
++    name: string;
++    address?: string;
++    coordinates?: [number, number];
++    stopId?: string;
++}
++export declare const GeocodedOptionActionContext: React.Context<{
++    favorites: FavoriteOption[];
++    getFeatureKey: (feature: any, title: string) => string | undefined;
++    renderAction: (place: FavoriteOption) => React.ReactNode;
++    renderFeatureAction: (feature: any, title: string) => React.ReactNode;
++} | null>;
+ export default LocationField;
+ export { S as Styled };
+ //# sourceMappingURL=index.d.ts.map

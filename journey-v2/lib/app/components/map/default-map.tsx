@@ -9,8 +9,9 @@ import { connect } from 'react-redux'
 import { GeolocateControl, NavigationControl } from 'react-map-gl'
 import { injectIntl } from 'react-intl'
 import BaseMap from '@opentripplanner/base-map'
+import MobileMapSettings, { MobileMapSettingsContext } from './mobile-map-settings'
 import generateOTP2TileLayers from '@opentripplanner/otp2-tile-overlay'
-import React, { Component } from 'react'
+import React, { Component, useContext } from 'react'
 import { Source } from 'react-map-gl';
 
 import styled from 'styled-components'
@@ -47,7 +48,7 @@ import GeoJsonLayer from '@otp-react-redux/lib/components/map/connected-geojson-
 import ItinSummaryOverlay from '@otp-react-redux/lib/components/map/itinerary-summary-overlay'
 import NearbyViewDotOverlay from '@otp-react-redux/lib/components/map/nearby-view-dot-overlay'
 import ParkAndRideOverlay from '@otp-react-redux/lib/components/map/connected-park-and-ride-overlay'
-import PointPopup from '@otp-react-redux/lib/components/map/point-popup'
+import FavoriteMapPopup from './favorite-map-popup'
 import RoutePreviewOverlay from '@otp-react-redux/lib/components/map/route-preview-overlay'
 import RouteViewerOverlay from '@otp-react-redux/lib/components/map/connected-route-viewer-overlay'
 import StopsOverlay from '@otp-react-redux/lib/components/map/connected-stops-overlay'
@@ -155,6 +156,13 @@ function getLayerName(overlay, config, intl) {
       console.warn(`No name found for overlay type ${type}.`)
       return type
   }
+}
+
+const mobileOverlayGroups = {
+  stops: 'stops', stations: 'stops', vehicleParking: 'parking', 'park-and-ride': 'parking',
+  charger: 'charging', rentalStations: 'sharing', rentalVehicles: 'sharing', citybikes: 'sharing',
+  'bike-rental': 'sharing', 'car-rental': 'sharing', 'micromobility-rental': 'sharing',
+  'otp2-bike-rental': 'sharing', 'otp2-micromobility-rental': 'sharing'
 }
 
 class DefaultMap extends Component {
@@ -285,6 +293,9 @@ class DefaultMap extends Component {
       intl,
       itinerary,
       mapConfig,
+      mapContent,
+      mobileSettings,
+      realtimeMode,
       nearbyViewActive,
       pending,
       setLocation,
@@ -327,11 +338,30 @@ class DefaultMap extends Component {
       .filter((o) => o.type === 'otp2')
       .flatMap((o) => (o.layers || []).map((l) => l.type))
 
+    const isVisible = type => !mobileSettings || !mobileOverlayGroups[type] || mobileSettings[mobileOverlayGroups[type]]
+    const configuredTypes = [...(overlays || []).map(layer => layer.type), ...otp2LayerTypes]
+    const available = Object.fromEntries(
+      ['stops', 'parking', 'sharing', 'charging'].map(group => [
+        group, configuredTypes.some(type => mobileOverlayGroups[type] === group)
+      ])
+    )
+    available.onDemand = (overlays || []).some(layer => layer.type === 'taxi_noi' && layer.url)
+    const mobileBaseLayer = baseLayerUrls?.[mobileSettings?.baseLayer] || baseLayerUrls?.[0]
+    const changeBaseLayer = index => {
+      const map = this.props.map
+      if (map) {
+        const { lat, lng } = map.getCenter()
+        this.setState({ lat, lon: lng, zoom: map.getZoom() })
+      }
+      mobileSettings.update('baseLayer', index)
+    }
+
     return (
-      <MapContainer className="percy-hide">
+      <MapContainer className={mobileSettings ? "percy-hide mobile-map-with-settings" : "percy-hide"}>
         <BaseMap
+          key={mobileSettings ? mobileBaseLayer : undefined}
           baseLayer={
-            baseLayerUrls?.length > 1 ? baseLayerUrls : baseLayerUrls?.[0]
+            mobileSettings ? mobileBaseLayer : baseLayerUrls?.length > 1 ? baseLayerUrls : baseLayerUrls?.[0]
           }
           baseLayerNames={baseLayerNames}
           center={[lat, lon]}
@@ -343,7 +373,8 @@ class DefaultMap extends Component {
           showEverything={nearbyViewActive}
           zoom={zoom}
         >
-          <PointPopup />
+          {mapContent}
+          <FavoriteMapPopup />
           <NearbyViewDotOverlay />
           <ItinSummaryOverlay />
           <RoutePreviewOverlay />
@@ -351,7 +382,9 @@ class DefaultMap extends Component {
           {/* Design pin for the destination instead of otp-ui's red one. */}
           <EndpointsOverlay MapMarkerIcon={EndpointMarkerIcon} />
           <RouteViewerOverlay />
-          <TransitVehicleOverlay ModeIcon={ModeIcon} />
+          {(!mobileSettings || (mobileSettings.realtime && realtimeMode && mobileSettings.modes.includes(realtimeMode))) && (
+            <TransitVehicleOverlay ModeIcon={ModeIcon} />
+          )}
           <TransitiveOverlay
             getTransitiveRouteLabel={getTransitiveRouteLabel}
           />
@@ -373,8 +406,10 @@ class DefaultMap extends Component {
           )}
           {/* The configurable overlays */}
           {overlays?.map((overlayConfig, k) => {
+            if (!isVisible(overlayConfig.type)) return null
             const namedLayerProps = {
               ...overlayConfig,
+              ...(mobileSettings && { alwaysShow: true, visible: true }),
               id: k,
               key: k,
               name: getLayerName(overlayConfig, config, intl)
@@ -446,8 +481,9 @@ class DefaultMap extends Component {
                 // This must be a method that returns an array of JSX
                 // as the base-map requires that every toggleable layer
                 // is its own component, and not a subcomponent of another component
-                return overlayConfig.layers.map((layer) => (
+                return overlayConfig.layers.filter(layer => isVisible(layer.type)).map((layer) => (
                     <OTPVectorLayer
+                      alwaysShow={Boolean(mobileSettings)}
                       id={layer.type}
                       visible={true}
                       key={layer.type}
@@ -472,6 +508,14 @@ class DefaultMap extends Component {
             showCompass={false}
           />
         </BaseMap>
+        {mobileSettings && (
+          <MobileMapSettings
+            available={available}
+            baseLayerCount={baseLayerUrls?.length || 0}
+            changeBaseLayer={changeBaseLayer}
+            settings={mobileSettings}
+          />
+        )}
         {/* Open Data Hub logo floating over the map's top left corner, as the
             Figma "Header Top Left". Shown on every branding (impact too): the
             Figma has no other version of it. Styled in index.scss. */}
@@ -485,6 +529,7 @@ class DefaultMap extends Component {
 
 const mapStateToProps = (state) => {
   const activeSearch = getActiveSearch(state)
+  const viewedRoute = state.otp.transitIndex?.routes?.[state.otp.ui.viewedRoute?.routeId]
 
   return {
     bikeRentalStations: state.otp.overlay.bikeRental.stations,
@@ -494,6 +539,7 @@ const mapStateToProps = (state) => {
     mapConfig: state.otp.config.map,
     nearbyViewActive:
       state.otp.ui.mainPanelContent === MainPanelContent.NEARBY_VIEW,
+    realtimeMode: viewedRoute?.mode?.toLowerCase(),
     pending: activeSearch ? Boolean(activeSearch.pending) : false,
     query: state.otp.currentQuery,
     vehicleRentalStations: state.otp.overlay.vehicleRental.stations
@@ -511,7 +557,12 @@ const mapDispatchToProps = {
   vehicleRentalQuery
 }
 
+function DefaultMapWithSettings(props) {
+  const mobileSettings = useContext(MobileMapSettingsContext)
+  return <DefaultMap {...props} mobileSettings={mobileSettings} />
+}
+
 export default connect(
   mapStateToProps,
   mapDispatchToProps
-)(injectIntl(withMap(DefaultMap)))
+)(injectIntl(withMap(DefaultMapWithSettings)))

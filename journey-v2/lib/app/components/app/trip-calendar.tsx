@@ -17,7 +17,7 @@ import {
 } from '@floating-ui/react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@styled-icons/fa-solid'
 // Calendar icon of the Figma design, replacing fa-solid CalendarAlt.
-import { Calendar } from '../../icons/nav'
+import { Calendar, Edit } from '../../icons/nav'
 import { addDays, addMonths, format, getDay, getDaysInMonth, isValid, parseISO, startOfMonth } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
 import React, { useState } from 'react'
@@ -47,7 +47,7 @@ const asTwoDigits = (value: number) => String(value).padStart(2, '0')
 const dayNumber = (date: Date) => format(date, 'yyyy-MM-dd')
 const isTimePart = (value: string, limit: number) => /^\d{1,2}$/.test(value) && Number(value) < limit
 
-export default function TripCalendar() {
+export default function TripCalendar({ triggerLabel, onOpen }: { triggerLabel?: string; onOpen?: () => void } = {}) {
   const intl = useIntl()
   const dispatch = useDispatch<ThunkDispatch<AppReduxState, unknown, AnyAction>>()
   const { date, departArrive, time } = useSelector((state: DateTimeState) => state.otp.currentQuery)
@@ -73,6 +73,7 @@ export default function TripCalendar() {
         setDraft(null)
         return
       }
+      onOpen?.()
       const date = parseISO(selectedDate)
       const [hour, minute] = selectedTime.split(':')
       const mode = departArrive === 'ARRIVE' || departArrive === 'DEPART' ? departArrive : 'NOW'
@@ -123,12 +124,15 @@ export default function TripCalendar() {
     <div className="trip-form-calendar">
       <button
         type="button"
-        className="trip-calendar-trigger"
+        className={triggerLabel ? 'trip-results-edit' : 'trip-calendar-trigger'}
         ref={refs.setReference}
         {...getReferenceProps()}
       >
-        <Calendar aria-hidden="true" />
-        {summaryDate}, {selectedTime}
+        {triggerLabel ? (
+          <>{triggerLabel} <Edit aria-hidden="true" /></>
+        ) : (
+          <><Calendar aria-hidden="true" />{summaryDate}, {selectedTime}</>
+        )}
       </button>
       {draft && calendarStart && (
         <FloatingPortal>

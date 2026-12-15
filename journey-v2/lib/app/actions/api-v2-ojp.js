@@ -1136,12 +1136,13 @@ export function routingQuery(searchId = null, updateSearchInReducer) {
 
     // Retrieve active mode keys from URL parameters or configuration defaults
     const urlSearchParams = new URLSearchParams(getUrlParams())
-    const activeModeKeys =
-      decodeQueryParams(queryParamConfig, {
-        modeButtons: urlSearchParams.get('modeButtons')
-      }).modeButtons ||
+    const modeButtonsParam = urlSearchParams.get('modeButtons')
+    const activeModeKeys = modeButtonsParam === '' ? [] : (
+      decodeQueryParams(queryParamConfig, { modeButtons: modeButtonsParam }).modeButtons ||
       config?.modes?.initialState?.enabledModeButtons ||
-      {}
+      []
+    )
+    if (activeModeKeys.length === 0) return RoutingQueryCallResult.INVALID_MODE_SELECTION
 
     const strictModes = !!config?.itinerary?.strictItineraryFiltering
 
