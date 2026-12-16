@@ -52,6 +52,8 @@ export function MobileMapSettingsProvider({ children, desktop = false }) {
     charging: true,
     realtime: false,
     modes,
+    nearbyPoi: false,
+    poiCategories: Object.keys(poiIcons),
     baseLayer: 0
   })
   const update = (key, value) =>
@@ -200,10 +202,22 @@ export default function MobileMapSettings({
               </button>
             ))}
           </div>
-          {toggle('nearbyPoi', false, undefined, true)}
+          {toggle('nearbyPoi', available.nearbyPoi && settings.nearbyPoi, (value) =>
+            settings.update('nearbyPoi', value), !available.nearbyPoi)}
           <div className="mobile-map-settings-chips">
             {Object.entries(poiIcons).map(([category, Icon]) => (
-              <button disabled key={category} type="button">
+              <button
+                aria-pressed={settings.poiCategories.includes(category)}
+                disabled={!available.nearbyPoi || !settings.nearbyPoi}
+                key={category}
+                onClick={() => settings.update(
+                  'poiCategories',
+                  settings.poiCategories.includes(category)
+                    ? settings.poiCategories.filter((value) => value !== category)
+                    : [...settings.poiCategories, category]
+                )}
+                type="button"
+              >
                 <Icon aria-hidden="true" size={18} />
                 {message(category)}
               </button>

@@ -3050,7 +3050,7 @@ button.step {
 .mobile-map-settings-dialog .mobile-map-settings-chips {
   display: grid;
   gap: clamp(4px, 2vw, 8px);
-  grid-template-columns: repeat(7, 44px);
+  grid-template-columns: repeat(7, 56px);
   margin: 4px 0 14px;
   overflow-x: auto;
 
@@ -3062,7 +3062,7 @@ button.step {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    font-size: clamp(6px, 1.8vw, 8px);
+    font-size: 9px;
     gap: 3px;
     height: 44px;
     justify-content: center;
@@ -3071,7 +3071,7 @@ button.step {
     overflow-wrap: anywhere;
     padding: 2px;
     text-transform: uppercase;
-    width: 44px;
+    width: 56px;
 
     &[aria-pressed='true']:enabled,
     &[data-touch-highlight='true']:enabled,
@@ -3499,6 +3499,29 @@ body:has(.mobile-nearby--expanded) .mobile-view-switcher {
   width: 100%;
 
   span { flex: 1; }
+}
+
+.nearby-origin-suggestions button {
+  background: #fff;
+  border: 0;
+  color: #000;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+  width: 100%;
+
+  &:focus-visible {
+    background: #ebf0e8;
+    color: #4e702d;
+  }
+}
+
+@media (hover: hover) {
+  .nearby-origin-suggestions button:hover {
+    background: #ebf0e8;
+    color: #4e702d;
+  }
 }
 
 .nearby-poi-search {

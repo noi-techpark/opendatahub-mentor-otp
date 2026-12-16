@@ -825,6 +825,9 @@ language:
         empty: "No favourites yet."
         toggle: "Save {name} as a favorite"
       NearbyPoi:
+        searchAddress: "Search for an address"
+        addressSearchError: "Could not search for addresses."
+        distanceFromOrigin: "{distance} from selected location"
         distanceFromYou: "{distance} from you"
         distanceFromCenter: "{distance} from map center"
         startHere: "Start from here"
@@ -1232,6 +1235,9 @@ language:
         empty: "Nessun preferito salvato."
         toggle: "Salva {name} nei preferiti"
       NearbyPoi:
+        searchAddress: "Cerca un indirizzo"
+        addressSearchError: "Impossibile cercare gli indirizzi."
+        distanceFromOrigin: "{distance} dalla posizione scelta"
         distanceFromYou: "{distance} da te"
         distanceFromCenter: "{distance} dal centro della mappa"
         startHere: "Parti da qui"
@@ -2535,6 +2541,9 @@ language:
         empty: "Noch keine Favoriten."
         toggle: "{name} als Favorit speichern"
       NearbyPoi:
+        searchAddress: "Adresse suchen"
+        addressSearchError: "Adressen konnten nicht gesucht werden."
+        distanceFromOrigin: "{distance} vom ausgewählten Ort"
         distanceFromYou: "{distance} von dir"
         distanceFromCenter: "{distance} von der Kartenmitte"
         startHere: "Von hier starten"

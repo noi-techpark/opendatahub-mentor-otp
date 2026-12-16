@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
+import getGeocoder from '@opentripplanner/geocoder'
 import { useIntl } from 'react-intl'
 import { useSelector } from 'react-redux'
 import { Marker, Popup, useMap } from 'react-map-gl'
@@ -12,6 +13,7 @@ import MobileContainer from '@otp-react-redux/lib/components/mobile/container'
 import { ChevronDoubleDown, ChevronDoubleUp, Edit } from '../../icons/nav'
 import NearbyIcon from '../../icons/nav/NearbyIcon'
 import { fetchNearbyPois, normalizePoiText } from '../../util/nearby-pois'
+import { favoriteFromSearchFeature, SearchFavoritesContext } from '../../context/search-favorites-context'
 import DefaultMap from '../map/default-map'
 import OptionDropdown from '../app/option-dropdown'
 import SearchFavoriteButton from '../app/search-favorite-button'
@@ -113,6 +115,7 @@ export default function NearbyScreen({ renderDesktop }) {
   const intl = useIntl()
   const { default: map } = useMap()
   const config = useSelector((state) => state.otp.config)
+  const favoritesContext = useContext(SearchFavoritesContext)
   const currentCoords = useSelector(
     (state) => state.otp.location.currentPosition?.coords
   )
@@ -121,6 +124,11 @@ export default function NearbyScreen({ renderDesktop }) {
   const [draft, setDraft] = useState(defaults)
   const [applied, setApplied] = useState(defaults)
   const [draftOrigin, setDraftOrigin] = useState(null)
+  const [originSearchOpen, setOriginSearchOpen] = useState(false)
+  const [originText, setOriginText] = useState('')
+  const [originDirty, setOriginDirty] = useState(false)
+  const [originResults, setOriginResults] = useState([])
+  const [originSearchError, setOriginSearchError] = useState(false)
   const [appliedOrigin, setAppliedOrigin] = useState(null)
   const [result, setResult] = useState(null)
   const [selected, setSelected] = useState(null)
@@ -186,6 +194,33 @@ export default function NearbyScreen({ renderDesktop }) {
   useEffect(() => {
     map?.resize()
   }, [expanded, map])
+  useEffect(() => {
+    const text = originText.trim()
+    if (!originSearchOpen || !originDirty || text.length < 2 || !config.geocoder) return undefined
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const { features = [] } = await getGeocoder(config.geocoder).autocomplete({
+          text,
+          options: { signal: controller.signal }
+        })
+        if (!controller.signal.aborted) {
+          setOriginResults(features.flatMap((feature) => {
+            const title = feature.properties?.name || feature.properties?.label
+            const place = title && favoriteFromSearchFeature(feature, title)
+            return place?.coordinates?.length === 2 && place.coordinates.every(Number.isFinite)
+              ? [place] : []
+          }))
+        }
+      } catch {
+        if (!controller.signal.aborted) setOriginSearchError(true)
+      }
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [originSearchOpen, originDirty, originText, config.geocoder])
   useEffect(
     () => () => {
       locationRequest.current++
@@ -211,16 +246,23 @@ export default function NearbyScreen({ renderDesktop }) {
     const request = ++locationRequest.current
     setLocationError(false)
     setExpanded(true)
+    setOriginSearchOpen(false)
+    setOriginResults([])
+    setOriginSearchError(false)
     if (value === 'map') {
       const center = map?.getCenter()
-      if (center)
+      if (center) {
         setDraftOrigin({ lat: center.lat, lon: center.lng, type: 'map' })
+        setOriginText(message('mapCenter'))
+        setOriginDirty(false)
+      }
       return
     }
     if (!navigator.geolocation) {
       setLocationError(true)
       return
     }
+    setOriginDirty(true)
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         if (request === locationRequest.current) {
@@ -229,6 +271,8 @@ export default function NearbyScreen({ renderDesktop }) {
             lon: coords.longitude,
             type: 'position'
           })
+          setOriginText(message('position'))
+          setOriginDirty(false)
         }
       },
       () => {
@@ -239,6 +283,7 @@ export default function NearbyScreen({ renderDesktop }) {
   }
   const apply = (event) => {
     event.preventDefault()
+    if (originDirty) return
     setSelected(null)
     setPopupDismissed(false)
     setSuggesting(false)
@@ -289,9 +334,10 @@ export default function NearbyScreen({ renderDesktop }) {
     })
   const distanceCopy = (place) =>
     message(
-      appliedOrigin?.type === 'map' || (!appliedOrigin && !home)
-        ? 'distanceFromCenter'
-        : 'distanceFromYou',
+      appliedOrigin?.type === 'place' ? 'distanceFromOrigin' :
+        appliedOrigin?.type === 'map' || (!appliedOrigin && !home)
+          ? 'distanceFromCenter'
+          : 'distanceFromYou',
       { distance: distance(place, 'long') }
     )
   const editSearch = () => {
@@ -413,7 +459,7 @@ export default function NearbyScreen({ renderDesktop }) {
                 </button>
                 <div className="nearby-results-query">
                   <strong>
-                    {message(
+                    {appliedOrigin?.name || message(
                       appliedOrigin?.type === 'map' ? 'mapCenter' : 'position'
                     )}
                   </strong>
@@ -475,20 +521,57 @@ export default function NearbyScreen({ renderDesktop }) {
           )
         ) : (
           <>
-            <OptionDropdown
-              icon={<NearbyIcon name="position" size={24} />}
-              label={message('origin')}
-              onChange={chooseOrigin}
-              options={[
-                { value: 'position', label: message('usePosition') },
-                { value: 'map', label: message('mapCenter') }
-              ]}
-              triggerClassName="nearby-poi-field nearby-poi-dropdown"
-              value={draftOrigin?.type}
-              valueLabel={message(
-                draftOrigin?.type === 'map' ? 'mapCenter' : 'position'
+            <div className="nearby-poi-search" onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setOriginSearchOpen(false)
+            }}>
+              <label className="nearby-poi-field">
+                <NearbyIcon name="position" size={24} />
+                <input
+                  aria-label={message('origin')}
+                  autoComplete="off"
+                  placeholder={message('position')}
+                  value={originText}
+                  onFocus={() => setOriginSearchOpen(true)}
+                  onChange={(event) => {
+                    locationRequest.current++
+                    setOriginText(event.target.value)
+                    setOriginDirty(Boolean(event.target.value.trim()))
+                    if (!event.target.value.trim()) setDraftOrigin(null)
+                    setOriginResults([])
+                    setOriginSearchError(false)
+                  }}
+                />
+              </label>
+              {originSearchOpen && (
+                <ul className="nearby-poi-suggestions nearby-origin-suggestions">
+                  {!originDirty && (
+                    <>
+                      <li><button type="button" onClick={() => chooseOrigin('position')}>{message('usePosition')}</button></li>
+                      <li><button type="button" onClick={() => chooseOrigin('map')}>{message('mapCenter')}</button></li>
+                    </>
+                  )}
+                  {(favoritesContext?.favorites || [])
+                    .filter((place) => Array.isArray(place.coordinates) && place.coordinates.length === 2 && place.coordinates.every(Number.isFinite))
+                    .filter((place) => !originDirty || normalizePoiText(`${place.name} ${place.address || ''}`).includes(normalizePoiText(originText)))
+                    .concat(originResults)
+                    .map((place, index) => (
+                      <li key={`${place.key}-${index}`}>
+                        <button type="button" onClick={() => {
+                          locationRequest.current++
+                          setDraftOrigin({ lat: place.coordinates[1], lon: place.coordinates[0], type: 'place', name: place.name })
+                          setOriginText(place.address && place.address !== place.name ? `${place.address} (${place.name})` : place.name)
+                          setOriginDirty(false)
+                          setOriginResults([])
+                          setOriginSearchOpen(false)
+                        }}>
+                          {place.address && place.address !== place.name ? `${place.address} (${place.name})` : place.name}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
               )}
-            />
+              {originSearchError && <p role="alert">{message('addressSearchError')}</p>}
+            </div>
             {locationError && <p role="alert">{message('locationError')}</p>}
             <div
               className="nearby-poi-search"
@@ -610,7 +693,7 @@ export default function NearbyScreen({ renderDesktop }) {
             </div>
             {expanded && (
               <div className="nearby-poi-footer">
-                <button type="submit">{message('apply')}</button>
+                <button disabled={originDirty} type="submit">{message('apply')}</button>
               </div>
             )}
           </>

@@ -10,6 +10,7 @@ import { GeolocateControl, NavigationControl } from 'react-map-gl'
 import { injectIntl } from 'react-intl'
 import BaseMap from '@opentripplanner/base-map'
 import MobileMapSettings, { MobileMapSettingsContext } from './mobile-map-settings'
+import MapPoiOverlay from './map-poi-overlay'
 import generateOTP2TileLayers from '@opentripplanner/otp2-tile-overlay'
 import React, { Component, useContext } from 'react'
 import { Source } from 'react-map-gl';
@@ -345,6 +346,7 @@ class DefaultMap extends Component {
       ])
     )
     available.onDemand = (overlays || []).some(layer => layer.type === 'taxi_noi' && layer.url)
+    available.nearbyPoi = Boolean(config.nearbyPoi?.url)
     const mobileBaseLayer = baseLayerUrls?.[mobileSettings?.baseLayer] || baseLayerUrls?.[0]
     const changeBaseLayer = index => {
       const map = this.props.map
@@ -374,6 +376,9 @@ class DefaultMap extends Component {
         >
           {mapContent}
           <FavoriteMapPopup />
+          {mobileSettings?.nearbyPoi && available.nearbyPoi && !nearbyViewActive && (
+            <MapPoiOverlay endpoint={config.nearbyPoi.url} categories={mobileSettings.poiCategories} />
+          )}
           <NearbyViewDotOverlay />
           <ItinSummaryOverlay />
           <RoutePreviewOverlay />
