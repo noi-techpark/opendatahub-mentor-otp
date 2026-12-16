@@ -237,6 +237,18 @@ export const findStopTimesForStop = (params) =>
     dispatch(fetchingStopTimesForStop(params))
     const { config } = getState().otp
     const timeZone = config.homeTimezone
+    const stopTimesError = (err, stopData) => (dispatch, getState) => {
+      dispatch(findStopTimesForStopError(err))
+      const current = getState().otp.transitIndex.stops[stopId]
+      dispatch(findStopTimesForStopResponse({
+        ...current,
+        ...stopData,
+        gtfsId: stopId,
+        fetchStatus: FETCH_STATUS.ERROR,
+        stopTimesError: true,
+        stoptimesForPatterns: []
+      }))
+    }
 
     // The response action is a thunk: the GraphQL stop is only the first half of
     // the data, the OJP departures are added before the vendor action is sent.
@@ -244,13 +256,13 @@ export const findStopTimesForStop = (params) =>
       async function (dispatch) {
         if (!stopData) {
           // Same payload the vendor action sends for an unknown stop.
-          return dispatch(
-            findStopTimesForStopResponse({
-              fetchStatus: FETCH_STATUS.FETCHED,
-              stopTimesLastUpdated: new Date().getTime()
-            })
-          )
+          return dispatch(stopTimesError(new Error('Stop not found')))
         }
+        dispatch(findStopTimesForStopResponse({
+          ...stopData,
+          fetchStatus: FETCH_STATUS.FETCHING,
+          stopTimesError: false
+        }))
         try {
           const stopEvents = await fetchOjpStopEvents(
             createOjpSdk(config),
@@ -270,7 +282,7 @@ export const findStopTimesForStop = (params) =>
             })
           )
         } catch (err) {
-          dispatch(findStopTimesForStopError(err))
+          dispatch(stopTimesError(err, stopData))
         }
       }
 
@@ -305,7 +317,7 @@ export const findStopTimesForStop = (params) =>
     }`
 
     return dispatch(
-      createQueryAction(null, withOjpStopTimes, findStopTimesForStopError, {
+      createQueryAction(null, withOjpStopTimes, stopTimesError, {
         fetchOptions: {
           body: JSON.stringify({ query, variables: { stopId } }),
           headers: { 'Content-Type': 'application/json' },

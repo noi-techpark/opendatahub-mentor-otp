@@ -114,8 +114,8 @@
 
     @media (hover: hover) and (pointer: fine) {
       &:enabled:hover {
-        background: #393939;
-        color: #fff;
+        background: #fff;
+        color: #000;
       }
     }
 
@@ -136,6 +136,15 @@
     background: #fff;
     color: #000;
     font-size: 16px;
+    font-weight: 600;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:enabled:hover {
+        border-color: #50742f;
+        background: #edf1ea;
+        color: #50742f;
+      }
+    }
   }
 
   button:focus-visible {

@@ -63,7 +63,6 @@ import { IconWithText } from '../../../vendor/otp-react-redux/lib/components/uti
 
 const MapContainer = styled.div`
   height: 100%;
-  /* Anchors the .map-logo corner logo to the map, not to the page. */
   position: relative;
   width: 100%;
 
@@ -516,10 +515,6 @@ class DefaultMap extends Component {
             settings={mobileSettings}
           />
         )}
-        {/* Open Data Hub logo floating over the map's top left corner, as the
-            Figma "Header Top Left". Shown on every branding (impact too): the
-            Figma has no other version of it. Styled in index.scss. */}
-        <div aria-hidden className="map-logo" />
       </MapContainer>
     )
   }

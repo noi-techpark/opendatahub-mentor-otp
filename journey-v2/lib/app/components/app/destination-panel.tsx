@@ -31,6 +31,7 @@ import LocationFieldIcon from './location-field-icon'
 import TripFormControls from './trip-form-controls'
 import TripSearchLoading from './trip-search-loading'
 import TripSearchResults from './trip-search-results'
+import TripErrorDialog from './trip-error-dialog'
 import { PlanningContext } from '../../context/planning-context'
 
 interface Props {
@@ -76,14 +77,6 @@ class DestinationPanel extends Component<Props> {
     const planningCtx: any = (this as any).context || { isPlanning: false }
     const isPlanning = planningCtx.isPlanning
 
-    const mapAction = mobile
-      ? intl.formatMessage({
-          id: 'common.searchForms.tap'
-        })
-      : intl.formatMessage({
-          id: 'common.searchForms.click'
-        })
-
     return (
       <ViewerContainer
         className="destination-panel"
@@ -98,6 +91,17 @@ class DestinationPanel extends Component<Props> {
             <FormattedMessage id="components.BatchSearchScreen.header" />
           </h1>
         </InvisibleA11yLabel>
+        {!mobile &&
+          activeSearch &&
+          activeSearch.pending <= 0 &&
+          !hasItineraries &&
+          activeSearch.response?.some(
+            (response: any) =>
+              response?.error ||
+              response?.plan?.routingErrors?.some(
+                (error: any) => error.code === 'SYSTEM_ERROR'
+              )
+          ) && <TripErrorDialog key={activeSearchId} />}
         {activeSearch?.pending > 0 ? (
           <TripSearchLoading />
         ) : activeSearch && hasItineraries ? (
@@ -107,10 +111,10 @@ class DestinationPanel extends Component<Props> {
             <div className="form desktop-trip-form">
               <div className="desktop-trip-fields">
                 <LocationField
-                  inputPlaceholder={intl.formatMessage(
-                    { id: 'common.searchForms.enterStartLocation' },
-                    { mapAction }
-                  )}
+                  inputPlaceholder={intl.formatMessage({
+                    id: 'components.MobileTripFields.origin',
+                    defaultMessage: 'Your position'
+                  })}
                   isRequired
                   LocationIconComponent={LocationFieldIcon}
                   locationType="from"
@@ -118,10 +122,10 @@ class DestinationPanel extends Component<Props> {
                   showClearButton={!mobile}
                 />
                 <LocationField
-                  inputPlaceholder={intl.formatMessage(
-                    { id: 'common.searchForms.enterDestination' },
-                    { mapAction }
-                  )}
+                  inputPlaceholder={intl.formatMessage({
+                    id: 'components.MobileTripFields.destination',
+                    defaultMessage: 'Where are we going?'
+                  })}
                   isRequired
                   LocationIconComponent={LocationFieldIcon}
                   locationType="to"

@@ -86,7 +86,7 @@ export default function OnboardingFlow({ onComplete, onLanguageConfirm, onPositi
                 timeout: 10000
             })
         } else {
-            onComplete(locationAllowed)
+            onComplete(locationAllowed, true)
         }
     }
 
@@ -169,7 +169,7 @@ export default function OnboardingFlow({ onComplete, onLanguageConfirm, onPositi
                             disabled={pending}
                             onClick={step === 2
                                 ? () => finishLocation()
-                                : () => onComplete(locationAllowed)}
+                                : () => onComplete(locationAllowed, false)}
                         >
                             {message(step === 2 ? 'locationManual' : 'cookiesSkip')}
                         </button>

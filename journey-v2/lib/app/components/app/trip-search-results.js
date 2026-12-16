@@ -35,6 +35,7 @@ import { RoutingQueryCallResult } from '@otp-react-redux/lib/actions/api-constan
 import TripCalendar from './trip-calendar'
 import TripModeControls from './trip-mode-controls'
 import TransportModeIcon from '../../icons/transport-mode-icon'
+import metricIcons from '../../icons/trip-metrics.json'
 import NextFlightSuggestion from './next-flight-suggestion'
 import TripDetail, { getTripOptionKey } from './trip-detail'
 
@@ -103,6 +104,14 @@ function ModeIcon({ mode }) {
   )
 }
 
+function MetricIcon({ name }) {
+  return (
+    <svg aria-hidden="true" height="13" viewBox="0 0 13 13" width="13">
+      <path d={metricIcons[name]} fill="currentColor" fillRule="evenodd" />
+    </svg>
+  )
+}
+
 function formatCarbon(intl, itinerary, config) {
   const emissions = coreUtils.itinerary.calculateEmissions(
     itinerary,
@@ -131,7 +140,10 @@ export function TripResultsMapSummary() {
           includeSeconds={false}
         />
       </span>
-      <span>{formatCarbon(intl, itinerary, config)}</span>
+      <span className="trip-results-metric">
+        <MetricIcon name="carbon" />
+        {formatCarbon(intl, itinerary, config)}
+      </span>
     </div>
   )
 }
@@ -320,6 +332,10 @@ export default function TripSearchResults({ mobile = false }) {
             (sum, leg) => sum + (leg.intermediateStops?.length || 0),
             0
           )
+          const transitLegs = legs.filter((leg) => leg.transitLeg)
+          const hasStopCount =
+            transitLegs.length > 0 &&
+            transitLegs.every((leg) => Array.isArray(leg.intermediateStops))
           const { caloriesBurned } =
             coreUtils.itinerary.calculatePhysicalActivity(itinerary)
           return (
@@ -355,17 +371,24 @@ export default function TripSearchResults({ mobile = false }) {
                     </span>
                   </span>
                   <span className="trip-results-option-column">
-                    {stops > 0 && (
-                      <span>{text('stops', { count: stops })}</span>
+                    {hasStopCount && (
+                      <span className="trip-results-metric">
+                        <MetricIcon name="stops" />
+                        {text('stops', { count: stops })}
+                      </span>
                     )}
                     {caloriesBurned > 0 && (
-                      <span>
+                      <span className="trip-results-metric">
+                        <MetricIcon name="calories" />
                         {text('calories', {
                           count: Math.round(caloriesBurned)
                         })}
                       </span>
                     )}
-                    <span>{formatCarbon(intl, itinerary, config.co2)}</span>
+                    <span className="trip-results-metric">
+                      <MetricIcon name="carbon" />
+                      {formatCarbon(intl, itinerary, config.co2)}
+                    </span>
                   </span>
                 </span>
               </button>

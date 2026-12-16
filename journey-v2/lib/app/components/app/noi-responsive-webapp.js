@@ -36,6 +36,8 @@ import { getDefaultLocale } from '@otp-react-redux/lib/util/i18n'
 import BeforeSignInScreen from '@otp-react-redux/lib/components/user/before-signin-screen'
 import Map from '../map/map'
 import MobileMain from '@otp-react-redux/lib/components/mobile/main'
+import MobileContainer from '@otp-react-redux/lib/components/mobile/container'
+import DesktopStopViewer from '../viewers/desktop-stop-viewer'
 import printRoutes from '@otp-react-redux/lib/util/webapp-print-routes'
 import webAppRoutes from '@otp-react-redux/lib/util/webapp-routes'
 import withLoggedInUserSupport from '@otp-react-redux/lib/components/user/with-logged-in-user-support'
@@ -56,6 +58,7 @@ import {
 import OnboardingFlow from '../onboarding/OnboardingFlow'
 import AppMenu from './app-menu'
 import logo from '../../../../branding/opendatahub/map-logo.svg'
+import { technicalCookiesKey } from '../../context/journey-preferences-context'
 
 const { isMobile } = coreUtils.ui
 
@@ -287,7 +290,19 @@ class NoiResponsiveWebapp extends Component {
           <PopupWrapper content={popupContent} hideModal={this._hidePopup} />
           <PlanningObserver />
           <MobileMapSettingsProvider>
-            {mainPanelContent === MainPanelContent.NEARBY_VIEW ? <NearbyScreen /> : <MobileMain />}
+            {mainPanelContent === MainPanelContent.NEARBY_VIEW ? (
+              <NearbyScreen />
+            ) : isViewingStop &&
+              (mainPanelContent == null ||
+                mainPanelContent === MainPanelContent.STOP_VIEWER) ? (
+              <MobileContainer>
+                <main className="mobile-stop-screen">
+                  <DesktopStopViewer />
+                </main>
+              </MobileContainer>
+            ) : (
+              <MobileMain />
+            )}
           </MobileMapSettingsProvider>
           {showViewSwitcher && (
             <div className="mobile-view-switcher">
@@ -460,7 +475,8 @@ class RouterWrapperWithAuth0 extends Component {
                       <OnboardingFlow
                         onLanguageConfirm={this.props.setLocale}
                         onPosition={(position) => this.props.receivedPositionResponse({ position })}
-                        onComplete={(locationAllowed) => {
+                        onComplete={(locationAllowed, technicalCookiesAllowed) => {
+                          window.localStorage.setItem(technicalCookiesKey, String(technicalCookiesAllowed))
                           window.localStorage.setItem(onboardingLocationAllowedKey, String(locationAllowed))
                           window.localStorage.setItem(onboardingCompletedKey, 'true')
                           history.replace({ pathname: '/', search: location.search })

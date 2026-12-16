@@ -80,7 +80,7 @@ const LAYER_CONFIG = {
       return (
         <PoiPopup
           icon={getModeIcon(properties.type)}
-          onViewMore={() => setViewedStop({...properties, stopId: properties.gtfsId}, "nearby")}
+          onViewMore={() => setViewedStop({...properties, stopId: properties.gtfsId}, "stop")}
           place={hoverInfo}
           // "Bus stop + ID" in the Figma: stops have no code in the tiles, the platform is their number.
           title={[properties.name, properties.code || properties.platform].filter(Boolean).join(' ')}

@@ -14,6 +14,15 @@ import AccessLegSteps from '@opentripplanner/itinerary-body/lib/AccessLegBody/ac
 import { combineQueryParams } from '@otp-react-redux/lib/util/api'
 
 import TransportModeIcon from '../../icons/transport-mode-icon'
+import metricIcons from '../../icons/trip-metrics.json'
+
+function MetricIcon({ name }) {
+  return (
+    <svg aria-hidden="true" height="13" viewBox="0 0 13 13" width="13">
+      <path d={metricIcons[name]} fill="currentColor" fillRule="evenodd" />
+    </svg>
+  )
+}
 
 const labels = {
   book: 'Book via app',
@@ -192,37 +201,47 @@ export default function TripDetail({
   )
   const { caloriesBurned } =
     coreUtils.itinerary.calculatePhysicalActivity(itinerary)
+  const transitLegs = itinerary.legs.filter((leg) => leg.transitLeg)
+  const hasStopCount =
+    transitLegs.length > 0 &&
+    transitLegs.every((leg) => Array.isArray(leg.intermediateStops))
+  const mainLeg = itinerary.legs.reduce((longest, leg) =>
+    !longest || (leg.duration || 0) > (longest.duration || 0) ? leg : longest
+  , null)
   return (
     <section aria-label={text('option')} className="trip-detail" ref={content}>
       <div className="trip-detail-header">
-        <h2>{text('option')}</h2>
+        <h2>
+          {text('option')}
+          {mainLeg && (
+            <TransportModeIcon
+              aria-hidden="true"
+              height={14}
+              mode={mainLeg.mode?.toLowerCase()}
+              width={14}
+            />
+          )}
+        </h2>
         <button aria-label={text('close')} onClick={onClose} type="button">
           {mobile ? '‹' : '×'}
         </button>
       </div>
       <div className="trip-detail-summary">
-        <strong>{route}</strong>
-        <span>{schedule}</span>
-        <span>
-          {formatResult('departure', { time: time(itinerary.startTime) })}
-        </span>
-        <span>
-          {formatResult('arrival', { time: time(itinerary.endTime) })}
-        </span>
-        <span>
-          {formatResult('duration')}{' '}
-          <FormattedDuration
-            duration={itinerary.duration}
-            includeSeconds={false}
-          />
-        </span>
-        {stops > 0 && <span>{formatResult('stops', { count: stops })}</span>}
-        {caloriesBurned > 0 && (
+        <div className="trip-detail-summary-main">
+          <strong className="trip-detail-route">{route}</strong>
+          <span className="trip-detail-schedule">{schedule}</span>
+          <strong>{formatResult('departure', { time: time(itinerary.startTime) })}</strong>
+          <strong>{formatResult('arrival', { time: time(itinerary.endTime) })}</strong>
           <span>
-            {formatResult('calories', { count: Math.round(caloriesBurned) })}
+            {formatResult('duration')}{' '}
+            <FormattedDuration duration={itinerary.duration} includeSeconds={false} />
           </span>
-        )}
-        <span>{carbon}</span>
+        </div>
+        <div className="trip-detail-summary-metrics">
+          {hasStopCount && <span><MetricIcon name="stops" />{formatResult('stops', { count: stops })}</span>}
+          {caloriesBurned > 0 && <span><MetricIcon name="calories" />{formatResult('calories', { count: Math.round(caloriesBurned) })}</span>}
+          <span><MetricIcon name="carbon" />{carbon}</span>
+        </div>
       </div>
       <ol className="trip-detail-timeline">
         {itinerary.legs.map((leg, index) => (

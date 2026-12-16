@@ -221,6 +221,7 @@ function SearchFavoriteOptions({ children }) {
   const options = useMemo(() => ({
     favorites,
     getFeatureKey: (feature, title) => favoriteFromSearchFeature(feature, title)?.key,
+    renderFavoriteIcon: () => <Clock aria-hidden="true" size={16} />,
     renderAction: (place) => <SearchFavoriteButton place={place} />,
     renderFeatureAction: (feature, title) => {
       const place = favoriteFromSearchFeature(feature, title)

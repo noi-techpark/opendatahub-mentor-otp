@@ -104,13 +104,13 @@ diff --git a/node_modules/@opentripplanner/location-field/lib/index.js b/node_mo
 +      const select = () => setLocation(location, "SAVED");
 +      locationSelectedLookup[index] = select;
 +      menuItems.push(_react.default.createElement(_options.Option, {
-+        action: favoriteOptions.renderAction(place),
++        action: favoriteOptions.renderAction(place), icon: favoriteOptions.renderFavoriteIcon && favoriteOptions.renderFavoriteIcon(place), classes: "favorite-search-option",
 +        id: getOptionId(index),
 +        isActive: index === activeIndex,
 +        key: "favorite-" + place.key,
 +        onClick: select,
-+        title: place.name,
-+        subTitle: place.address !== place.name ? place.address : undefined
++        title: place.address || place.name,
++        subTitle: place.address && place.address !== place.name ? `(${place.name})` : undefined
 +      }));
 +    });
 +  }
@@ -317,13 +317,13 @@ diff --git a/node_modules/@opentripplanner/location-field/esm/index.js b/node_mo
 +      const select = () => setLocation(location, "SAVED");
 +      locationSelectedLookup[index] = select;
 +      menuItems.push(React.createElement(Option, {
-+        action: favoriteOptions.renderAction(place),
++        action: favoriteOptions.renderAction(place), icon: favoriteOptions.renderFavoriteIcon && favoriteOptions.renderFavoriteIcon(place), classes: "favorite-search-option",
 +        id: getOptionId(index),
 +        isActive: index === activeIndex,
 +        key: "favorite-" + place.key,
 +        onClick: select,
-+        title: place.name,
-+        subTitle: place.address !== place.name ? place.address : undefined
++        title: place.address || place.name,
++        subTitle: place.address && place.address !== place.name ? `(${place.name})` : undefined
 +      }));
 +    });
 +  }
