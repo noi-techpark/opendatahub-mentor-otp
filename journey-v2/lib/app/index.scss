@@ -3260,6 +3260,29 @@ button.step {
   font-family: 'Source Sans 3', 'Source Sans Pro', sans-serif;
 }
 
+@media only screen and (max-width: 768px) {
+  .otp.mobile.mobile-nearby {
+    .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+      margin: 0 16px 8px 0;
+    }
+
+    .mobile-map-settings-trigger {
+      right: 16px;
+      top: 67px;
+    }
+
+    .maplibregl-ctrl-zoom-in,
+    .maplibregl-ctrl-zoom-out,
+    .mobile-map-settings-trigger {
+      display: block;
+    }
+
+    .mobile-map-settings-trigger {
+      display: inline-flex;
+    }
+  }
+}
+
 .mobile-nearby-panel {
   background: #fff;
   border-top: 1px solid #e1e2e4;
