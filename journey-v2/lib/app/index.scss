@@ -1748,14 +1748,44 @@ $mobile-welcome-panel-height: 164px;
     color: inherit;
   }
 
-  &__mode {
+  &__mode-menu {
+    position: relative;
+  }
+
+  button.trip-calendar__mode {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     width: 100%;
-    min-height: 32px;
+    min-height: 40px;
     padding-inline: 8px;
     border: 1px solid #e1e2e4;
     border-radius: 4px;
     background: #fff;
     font: inherit;
+    text-align: left;
+  }
+
+  &__mode-options {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 0;
+    left: 0;
+    z-index: 1;
+
+    button {
+      background: #fff;
+      border-bottom: 1px solid #e1e2e4;
+
+      &[aria-pressed='true'] {
+        background: #ebf0e8;
+        color: #4e702d;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover { background: #ebf0e8; color: #4e702d; }
+      }
+    }
   }
 
   &__month,
@@ -1786,6 +1816,10 @@ $mobile-welcome-panel-height: 164px;
     > span {
       font-size: 12px;
       font-weight: 600;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     button {
@@ -1804,10 +1838,12 @@ $mobile-welcome-panel-height: 164px;
   &__footer {
     gap: 8px;
     margin-top: 8px;
+    flex-wrap: wrap;
   }
 
   &__time {
     flex: 1;
+    min-width: min(190px, 100%);
     justify-content: center;
     gap: 8px;
     min-height: 44px;

@@ -53,6 +53,7 @@ export default function TripCalendar({ triggerLabel, onOpen }: { triggerLabel?: 
   const { date, departArrive, time } = useSelector((state: DateTimeState) => state.otp.currentQuery)
   const timeZone = useSelector((state: AppReduxState) => state.otp.config.homeTimezone)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [modeOpen, setModeOpen] = useState(false)
   const message = (key: string) => intl.formatMessage({ id: `components.TripCalendar.${key}` })
   const now = new Date()
   const localDate = timeZone ? formatInTimeZone(now, timeZone, 'yyyy-MM-dd') : dayNumber(now)
@@ -70,6 +71,7 @@ export default function TripCalendar({ triggerLabel, onOpen }: { triggerLabel?: 
     open: Boolean(draft),
     onOpenChange(open) {
       if (!open) {
+        setModeOpen(false)
         setDraft(null)
         return
       }
@@ -89,7 +91,7 @@ export default function TripCalendar({ triggerLabel, onOpen }: { triggerLabel?: 
       size({
         padding: 8,
         apply({ availableWidth, elements, rects }) {
-          elements.floating.style.width = `${Math.min(rects.reference.width, availableWidth)}px`
+          elements.floating.style.width = `${Math.min(Math.max(rects.reference.width, 320), 360, availableWidth)}px`
         }
       })
     ]
@@ -107,6 +109,7 @@ export default function TripCalendar({ triggerLabel, onOpen }: { triggerLabel?: 
       time: draft.mode === 'NOW' ? localTime : `${asTwoDigits(Number(draft.hour))}:${asTwoDigits(Number(draft.minute))}`,
       departArrive: draft.mode
     }))
+    setModeOpen(false)
     setDraft(null)
   }
 
@@ -144,16 +147,35 @@ export default function TripCalendar({ triggerLabel, onOpen }: { triggerLabel?: 
               aria-label={message('dateTime')}
               {...getFloatingProps()}
             >
-              <select
-                className="trip-calendar__mode"
-                aria-label={message('dateTime')}
-                value={draft.mode}
-                onChange={(event) => setDraft({ ...draft, mode: event.target.value as DepartureMode })}
-              >
-                <option value="NOW">{intl.formatMessage({ id: 'otpUi.DateTimeSelector.now' })}</option>
-                <option value="DEPART">{intl.formatMessage({ id: 'otpUi.DateTimeSelector.depart' })}</option>
-                <option value="ARRIVE">{intl.formatMessage({ id: 'otpUi.DateTimeSelector.arrive' })}</option>
-              </select>
+              <div className="trip-calendar__mode-menu">
+                <button
+                  type="button"
+                  className="trip-calendar__mode"
+                  aria-expanded={modeOpen}
+                  aria-controls="trip-calendar-mode-options"
+                  onClick={() => setModeOpen(!modeOpen)}
+                >
+                  {intl.formatMessage({ id: `otpUi.DateTimeSelector.${draft.mode === 'NOW' ? 'now' : draft.mode === 'DEPART' ? 'depart' : 'arrive'}` })}
+                  {modeOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                </button>
+                {modeOpen && (
+                  <div className="trip-sort-options trip-calendar__mode-options" id="trip-calendar-mode-options">
+                    {(['NOW', 'DEPART', 'ARRIVE'] as DepartureMode[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={draft.mode === mode}
+                        onClick={() => {
+                          setDraft({ ...draft, mode })
+                          setModeOpen(false)
+                        }}
+                      >
+                        {intl.formatMessage({ id: `otpUi.DateTimeSelector.${mode === 'NOW' ? 'now' : mode === 'DEPART' ? 'depart' : 'arrive'}` })}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <header className="trip-calendar__month">
                 <button type="button" aria-label={message('previousMonth')} onClick={() => setDraft({ ...draft, month: addMonths(draft.month, -1) })}>
                   <ChevronLeft size={14} aria-hidden="true" />
