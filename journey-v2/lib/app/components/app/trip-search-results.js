@@ -33,6 +33,7 @@ import {
 import { routingQuery } from '@otp-react-redux/lib/actions/api'
 import { RoutingQueryCallResult } from '@otp-react-redux/lib/actions/api-constants'
 import TripCalendar from './trip-calendar'
+import OptionDropdown from './option-dropdown'
 import TripModeControls from './trip-mode-controls'
 import TransportModeIcon from '../../icons/transport-mode-icon'
 import metricIcons from '../../icons/trip-metrics.json'
@@ -254,20 +255,18 @@ export default function TripSearchResults({ mobile = false }) {
             triggerLabel={schedule}
           />
         </div>
-        <label className="trip-results-sort">
-          <SortAmountDown aria-hidden="true" size={18} />
-          <select
-            aria-label={text('sort')}
-            onChange={(event) => setSort(event.target.value)}
-            value={sort}
-          >
-            {Object.entries(sortLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {text(label)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <OptionDropdown
+          icon={<SortAmountDown aria-hidden="true" size={18} />}
+          iconOnly
+          label={text('sort')}
+          onChange={setSort}
+          options={Object.entries(sortLabels).map(([value, label]) => ({
+            value,
+            label: text(label)
+          }))}
+          triggerClassName="trip-results-sort"
+          value={sort}
+        />
       </div>
       {editing && (
         <div className="trip-form-controls trip-results-editor">

@@ -2370,29 +2370,35 @@ button.step {
 
 }
 
-.trip-results-sort {
+.trip-results-heading .trip-results-sort {
   align-items: center;
   background: #fff;
   border: 1px solid #e1e2e4;
   border-radius: 4px;
   display: flex;
-  height: 42px;
+  height: 44px;
   justify-content: center;
   margin: 0;
   position: relative;
-  width: 42px;
+  width: 44px;
 
-  &:focus-within {
+  &:focus-visible {
     outline: 2px solid #4e702d;
+    outline-offset: 2px;
   }
 
-  select {
-    cursor: pointer;
-    height: 100%;
-    inset: 0;
-    opacity: 0;
-    position: absolute;
-    width: 100%;
+  &[aria-expanded='true'] {
+    background: #edf1ea;
+    border-color: #50742f;
+    color: #50742f;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .trip-results-heading .trip-results-sort:hover {
+    background: #edf1ea;
+    border-color: #50742f;
+    color: #50742f;
   }
 }
 
