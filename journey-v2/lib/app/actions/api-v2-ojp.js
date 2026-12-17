@@ -173,6 +173,67 @@ async function fetchOjpStopEvents(sdk, stopRef, start) {
 }
 
 /**
+ * The train numbers (GraphQL tripShortName, #328) of the trips `tripIds`, by
+ * trip id, from one GraphQL request with an aliased `trip` per id (200 trains,
+ * a whole day at Bolzano, take about 0.3 s on the test server).
+ *
+ * Fallback for OJP: the numbers are in OTP (NeTEx ServiceJourney/PublicCode),
+ * but the OTP OJP API does not send them as TrainNumber yet (checked on the
+ * test server, 12/2026). The callers only ask for the trains OJP left without
+ * a number, so once OJP sends them no request is made and this can go.
+ *
+ * A failed request leaves the numbers out instead of failing the search or the
+ * schedule: the itineraries and departures are still right without them.
+ */
+function fetchTrainNumbers(tripIds) {
+  return function (dispatch) {
+    const ids = [...new Set(tripIds)]
+    if (ids.length === 0) return Promise.resolve({})
+
+    const query = `query TrainNumbers(${ids
+      .map((id, i) => `$t${i}: String!`)
+      .join(', ')}) {
+      ${ids
+        .map((id, i) => `t${i}: trip(id: $t${i}) { tripShortName }`)
+        .join('\n      ')}
+    }`
+    const variables = Object.fromEntries(ids.map((id, i) => [`t${i}`, id]))
+
+    return new Promise((resolve) => {
+      dispatch(
+        createQueryAction(
+          null,
+          // A trip GraphQL does not know comes back as null.
+          (trips) => () =>
+            resolve(
+              Object.fromEntries(
+                ids.map((id, i) => [id, trips[`t${i}`]?.tripShortName])
+              )
+            ),
+          (err) => () => {
+            console.warn('Could not load the train numbers', err)
+            resolve({})
+          },
+          {
+            fetchOptions: {
+              body: JSON.stringify({ query, variables }),
+              headers: { 'Content-Type': 'application/json' },
+              method: 'POST'
+            },
+            noThrottle: true,
+            rewritePayload: (payload) => {
+              if (!payload.data) throw payload.errors
+              return payload.data
+            },
+            url: '/gtfs/v1'
+          }
+        )
+      )
+    })
+  }
+}
+
+/**
  * Builds the `stoptimesForPatterns` of the vendor GraphQL StopTimes query from
  * OJP stop events. OJP has no patterns, so one pattern is made per line and
  * destination: the schedule viewer groups by route id and headsign anyway.
@@ -219,7 +280,10 @@ function toStoptimesForPatterns(stopEvents, stopData, timeZone) {
         blockId: null,
         id: service.journeyRef,
         pattern: { id },
-        route: { gtfsId: routeId }
+        route: { gtfsId: routeId },
+        // The train number (#328): see toPlanItinerary. findStopTimesForStop
+        // fills in the trains without one from GraphQL.
+        tripShortName: service.trainNumber?.toString()
       }
     })
   })
@@ -269,15 +333,32 @@ export const findStopTimesForStop = (params) =>
             stopId,
             getServiceStart(date, timeZone)
           )
+          const stoptimesForPatterns = toStoptimesForPatterns(
+            stopEvents,
+            stopData,
+            timeZone
+          )
+          // The trains OJP sends without a number get it from GraphQL
+          // (see fetchTrainNumbers).
+          const trainTrips = stoptimesForPatterns
+            .filter(
+              ({ pattern }) =>
+                stopData.routes.find((r) => r.id === pattern.route.gtfsId)
+                  ?.mode === 'RAIL'
+            )
+            .flatMap(({ stoptimes }) => stoptimes.map(({ trip }) => trip))
+            .filter((trip) => !trip.tripShortName)
+          const trainNumbers = await dispatch(
+            fetchTrainNumbers(trainTrips.map((trip) => trip.id))
+          )
+          trainTrips.forEach((trip) => {
+            trip.tripShortName = trainNumbers[trip.id]
+          })
           dispatch(
             findStopTimesForStopResponse({
               ...stopData,
               fetchStatus: FETCH_STATUS.FETCHED,
-              stoptimesForPatterns: toStoptimesForPatterns(
-                stopEvents,
-                stopData,
-                timeZone
-              ),
+              stoptimesForPatterns,
               stopTimesLastUpdated: new Date().getTime()
             })
           )
@@ -913,7 +994,12 @@ function toPlanItinerary(trip, places, from, to) {
             stopPosition: legBoard.order
           },
           gtfsId: tripId,
-          id: tripId
+          id: tripId,
+          // The train number (#328), shown after the category ("REG 17104").
+          // The OTP OJP API does not send TrainNumber yet: ojpPlanQueryAction
+          // fills in the trains without one from GraphQL (fetchTrainNumbers).
+          // toString: the XML parser turns numeric values into numbers.
+          tripShortName: service.trainNumber?.toString()
         }
       })
       return
@@ -1082,23 +1168,30 @@ function ojpPlanQueryAction(combo, responseAction, errorAction, options) {
         }
       })
 
+      const itineraries = (response.value.tripResult ?? [])
+        // With bicycle OJP also returns a trip by bicycle alone; the
+        // bicycle-only combination already shows it (from GraphQL,
+        // with turn-by-turn steps), so it would appear twice.
+        .filter(
+          ({ trip }) => !withBicycle || trip.leg.some((leg) => leg.timedLeg)
+        )
+        .map(({ trip }) => toPlanItinerary(trip, places, from, to))
+
+      // The trains OJP sends without a number get it from GraphQL (see
+      // fetchTrainNumbers).
+      const trainTrips = itineraries
+        .flatMap(({ legs }) => legs)
+        .filter((leg) => leg.mode === 'RAIL' && !leg.trip.tripShortName)
+        .map(({ trip }) => trip)
+      const trainNumbers = await dispatch(
+        fetchTrainNumbers(trainTrips.map((trip) => trip.gtfsId))
+      )
+      trainTrips.forEach((trip) => {
+        trip.tripShortName = trainNumbers[trip.gtfsId]
+      })
+
       rewrittenPayload = options.rewritePayload(
-        {
-          data: {
-            plan: {
-              itineraries: (response.value.tripResult ?? [])
-                // With bicycle OJP also returns a trip by bicycle alone; the
-                // bicycle-only combination already shows it (from GraphQL,
-                // with turn-by-turn steps), so it would appear twice.
-                .filter(
-                  ({ trip }) =>
-                    !withBicycle || trip.leg.some((leg) => leg.timedLeg)
-                )
-                .map(({ trip }) => toPlanItinerary(trip, places, from, to)),
-              routingErrors: []
-            }
-          }
-        },
+        { data: { plan: { itineraries, routingErrors: [] } } },
         dispatch,
         getState
       )

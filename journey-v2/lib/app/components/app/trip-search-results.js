@@ -348,6 +348,15 @@ export default function TripSearchResults({ mobile = false }) {
             transitLegs.every((leg) => Array.isArray(leg.intermediateStops))
           const { caloriesBurned } =
             coreUtils.itinerary.calculatePhysicalActivity(itinerary)
+          // Category and number of the trains taken ("REG 17104", #328),
+          // as in the trip detail.
+          const trains = legs
+            .filter((leg) => leg.mode === 'RAIL' && leg.trip?.tripShortName)
+            .map((leg) =>
+              [leg.routeShortName, leg.trip.tripShortName]
+                .filter(Boolean)
+                .join(' ')
+            )
           return (
             <li
               className={index === selectedIndex ? 'is-selected' : undefined}
@@ -381,6 +390,17 @@ export default function TripSearchResults({ mobile = false }) {
                     </span>
                   </span>
                   <span className="trip-results-option-column">
+                    {trains.length > 0 && (
+                      <span className="trip-results-metric">
+                        <TransportModeIcon
+                          aria-hidden="true"
+                          height={13}
+                          mode="rail"
+                          width={13}
+                        />
+                        {trains.join(' · ')}
+                      </span>
+                    )}
                     {hasStopCount && (
                       <span className="trip-results-metric">
                         <MetricIcon name="stops" />

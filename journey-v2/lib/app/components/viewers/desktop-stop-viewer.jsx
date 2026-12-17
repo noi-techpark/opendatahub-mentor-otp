@@ -148,13 +148,26 @@ export default function DesktopStopViewer() {
                   const hasRealtime =
                     departure.realtime === true ||
                     departure.realtimeState === 'MODIFIED'
+                  // Trains show category and number before the destination
+                  // ("REG 17104 · Brennero", #328).
+                  const trainNumber =
+                    departure.route?.mode === 'RAIL' &&
+                    departure.trip?.tripShortName
+                  const train =
+                    trainNumber &&
+                    [departure.route.shortName, trainNumber]
+                      .filter(Boolean)
+                      .join(' ')
                   return (
                     <li
                       key={`${departure.trip?.id || id}-${
                         departure.serviceDay
                       }-${departure.scheduledDeparture}-${index}`}
                     >
-                      <span>{departure.headsign}</span>
+                      <span>
+                        {train && `${train} · `}
+                        {departure.headsign}
+                      </span>
                       <span className="desktop-stop-viewer__time">
                         <DepartureTime stopTime={departure} />
                       </span>

@@ -73,6 +73,13 @@ function LegItem({ leg, text, time, intl }) {
     leg.route?.shortName,
     leg.route?.shortName ? null : leg.route?.longName
   ].find((name) => name && name !== 'undefined')
+  // Trains show category and number ("REG 17104", #328). The category is read
+  // from routeShortName: the legacy conversion of the results replaces the
+  // route object with its short name.
+  const train =
+    leg.mode === 'RAIL' &&
+    leg.trip?.tripShortName &&
+    [leg.routeShortName, leg.trip.tripShortName].filter(Boolean).join(' ')
   const minutes = Math.ceil((leg.departureDelay || 0) / 60)
   const booking = safeWebUrl(
     leg.pickupBookingInfo?.bookingUrl || leg.dropOffBookingInfo?.bookingUrl
@@ -104,7 +111,7 @@ function LegItem({ leg, text, time, intl }) {
               isTaxi ? 'taxi' : mode === 'bicycle' ? 'bike' : mode
             }`
           })}
-          {line && ` · ${line}`}
+          {(train || line) && ` · ${train || line}`}
         </span>
       </div>
       {leg.realTime && minutes >= 0 && (
