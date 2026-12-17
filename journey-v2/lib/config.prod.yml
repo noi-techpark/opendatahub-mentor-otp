@@ -761,6 +761,8 @@ language:
         duration: "Travel time"
         edit: "Edit trip"
         leaveNow: "Leave now"
+        modeCar: "Car"
+        modeTaxi: "Taxi"
         modes: "Filter by transport"
         options: "Trip options"
         sort: "Sort routes"
@@ -840,6 +842,7 @@ language:
         noPlaces: "No places found."
         origin: "Search from"
         position: "Your position"
+        originPlaceholder: "Where do you want to search?"
         radius: "Around {distance} m"
         radiusLabel: "Search radius"
         search: "What are you looking for?"
@@ -853,7 +856,7 @@ language:
         winter: "Winter"
         other: "Other"
       MobileTripFields:
-        origin: "Your position"
+        origin: "Where do you want to start from?"
         destination: "Where are we going?"
       TripCalendar:
         today: "Today"
@@ -1167,6 +1170,8 @@ language:
         duration: "Durata del viaggio"
         edit: "Modifica viaggio"
         leaveNow: "Parti ora"
+        modeCar: "Auto"
+        modeTaxi: "Taxi"
         modes: "Filtra per mezzo di trasporto"
         options: "Opzioni di viaggio"
         sort: "Ordina itinerari"
@@ -1246,6 +1251,7 @@ language:
         noPlaces: "Nessun luogo trovato."
         origin: "Cerca da"
         position: "La tua posizione"
+        originPlaceholder: "Dove vuoi cercare?"
         radius: "Entro {distance} m"
         radiusLabel: "Raggio di ricerca"
         search: "Che cosa stai cercando?"
@@ -1259,7 +1265,7 @@ language:
         winter: "Inverno"
         other: "Altro"
       MobileTripFields:
-        origin: "La tua posizione"
+        origin: "Da dove vuoi partire?"
         destination: "Dove vuoi andare?"
       TripCalendar:
         today: "Oggi"
@@ -2470,6 +2476,8 @@ language:
         duration: "Fahrzeit"
         edit: "Fahrt bearbeiten"
         leaveNow: "Jetzt abfahren"
+        modeCar: "Auto"
+        modeTaxi: "Taxi"
         modes: "Nach Verkehrsmittel filtern"
         options: "Fahrtoptionen"
         sort: "Routen sortieren"
@@ -2549,6 +2557,7 @@ language:
         noPlaces: "Keine Orte gefunden."
         origin: "Suchen ab"
         position: "Dein Standort"
+        originPlaceholder: "Wo möchtest du suchen?"
         radius: "Im Umkreis von {distance} m"
         radiusLabel: "Suchradius"
         search: "Was suchst du?"
@@ -2562,7 +2571,7 @@ language:
         winter: "Winter"
         other: "Sonstiges"
       MobileTripFields:
-        origin: "Dein Standort"
+        origin: "Wo möchtest du starten?"
         destination: "Wohin geht’s?"
       TripCalendar:
         today: "Heute"

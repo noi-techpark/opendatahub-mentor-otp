@@ -136,6 +136,9 @@ export default function NearbyScreen({ renderDesktop }) {
   const [suggesting, setSuggesting] = useState(false)
   const [highlighted, setHighlighted] = useState(-1)
   const [showResults, setShowResults] = useState(false)
+  // Unlike showResults, stays true while editing a search, so the map keeps
+  // the last results until the next search.
+  const [searched, setSearched] = useState(false)
   const [locationError, setLocationError] = useState(false)
   const [retry, setRetry] = useState(0)
   const locationRequest = useRef(0)
@@ -176,12 +179,21 @@ export default function NearbyScreen({ renderDesktop }) {
         ? a.name.localeCompare(b.name, intl.locale)
         : a.distance - b.distance
     )
-  const mapPlaces = searching ? result?.places || [] : places
   const activePlace =
     showResults && current?.places ? selected || places[0]?.id : selected
   const selectedPlace = current?.places?.find(
     (place) => place.id === activePlace
   )
+  // The places are fetched on open only to feed the suggestions: before the
+  // first search the map shows none, apart from a suggestion picked from the
+  // list. After a search the last results stay, even while editing it.
+  const mapPlaces = searching
+    ? result?.places || []
+    : searched
+    ? places
+    : selectedPlace
+    ? [selectedPlace]
+    : []
   const draftQuery = normalizePoiText(draft.text)
   const suggestions =
     suggesting && draftQuery
@@ -289,6 +301,7 @@ export default function NearbyScreen({ renderDesktop }) {
     setSuggesting(false)
     setApplied(draft)
     setShowResults(true)
+    setSearched(true)
     setRetry((value) => value + 1)
     if (draftOrigin) {
       setAppliedOrigin(draftOrigin)
@@ -529,7 +542,9 @@ export default function NearbyScreen({ renderDesktop }) {
                 <input
                   aria-label={message('origin')}
                   autoComplete="off"
-                  placeholder={message('position')}
+                  // A key of its own: "position" is also the text written in
+                  // the field once the current location is picked.
+                  placeholder={message('originPlaceholder')}
                   value={originText}
                   onFocus={() => setOriginSearchOpen(true)}
                   onChange={(event) => {
@@ -714,6 +729,10 @@ export default function NearbyScreen({ renderDesktop }) {
       <main className="mobile-nearby-layout">
         <div className="batch-search-map">
           <DefaultMap mapContent={mapContent} />
+          {/* Open Data Hub logo over the map's top left corner, as on the
+              search and results screens. index.scss hides it while the panel
+              is expanded (.mobile-nearby--expanded). */}
+          <div aria-hidden className="map-logo" />
         </div>
         {panel}
       </main>

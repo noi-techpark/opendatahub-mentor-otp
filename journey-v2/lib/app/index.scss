@@ -731,18 +731,27 @@ $mobile-welcome-panel-height: 164px;
     top: 0;
   }
 
+  /* Same look and size as the nearby panel (.mobile-nearby-panel), so the
+     closed panel doesn't change when switching between TRIP and NEARBY: a
+     single top line, 4px above and 94px below (room for the TRIP / NEARBY
+     bar, which floats over the panel's bottom). */
   .otp.mobile main .batch-search-settings {
     background: #ffffff;
-    border: 1px solid #e3e4e7;
-    border-radius: 8px 8px 0 0;
-    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12);
+    border: 0;
+    border-top: 1px solid #e1e2e4;
+    border-radius: 0;
+    box-shadow: none;
     height: auto;
     order: 1;
-    /* Room for the TRIP / NEARBY bar, which floats over the panel's bottom. */
-    padding-bottom: 95px;
-    padding-top: 5px;
+    padding-bottom: 94px;
+    padding-top: 4px;
     position: relative;
     top: auto;
+
+    /* The nearby panel has a 2px gap under the chevron. */
+    > .panel-chevron {
+      margin-bottom: 2px;
+    }
   }
 
   .otp.mobile main:has(.mobile-trip-form--expanded) .batch-search-map {
@@ -1068,6 +1077,9 @@ $mobile-welcome-panel-height: 164px;
     height: 44px;
     line-height: 10px;
     padding: 3px 0 0;
+    /* align-items only centres the label as a whole: a label that wraps on
+       two lines in the 44px tab ("Nelle vicinanze") needs each line centred. */
+    text-align: center;
     text-transform: uppercase;
     width: 44px;
   }
@@ -1467,6 +1479,20 @@ $mobile-welcome-panel-height: 164px;
   input[role='combobox']::placeholder {
     color: #000;
     opacity: 1;
+  }
+}
+
+/* Mobile trip fields as the nearby ones (.nearby-poi-field): grey (#333)
+   icons and the text 15px after the icon, so 60px from the edge after the 24px
+   origin and destination icons. After the shared rule above so it wins;
+   desktop keeps black icons and 8px. */
+.otp.mobile main .mobile-trip-form > div[role='group'] {
+  > button:first-child {
+    color: #333;
+  }
+
+  input[role='combobox'] {
+    padding-left: 14px;
   }
 }
 
@@ -2291,6 +2317,16 @@ button.step {
     button + button {
       border-top: 1px solid #e3e4e7;
     }
+  }
+
+  /* 16px from the right edge, like the burger and the map settings button
+     above them, so the whole column of buttons shares one centre. MapLibre's
+     default is 10px. */
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+    /* 8px under each group on every page (MapLibre's default is 10px): the
+       nearby view used 8px on its own, so switching page moved the buttons. */
+    margin-bottom: 8px;
+    margin-right: 16px;
   }
 
   .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
@@ -3218,7 +3254,9 @@ button.step {
     z-index: 2;
   }
 
-  .otp.mobile :is(.mobile-trip-search-loading, .mobile-trip-in-progress) .map-logo {
+  /* On the results screen the logo follows the bottom panel, loading or not:
+     hidden while the panel is open, shown once the chevron collapses it. */
+  .otp.mobile :is(main:has(.mobile-trip-search-loading-panel [aria-expanded='true']), .mobile-trip-in-progress) .map-logo {
     display: none;
   }
 
@@ -3262,10 +3300,6 @@ button.step {
 
 @media only screen and (max-width: 768px) {
   .otp.mobile.mobile-nearby {
-    .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
-      margin: 0 16px 8px 0;
-    }
-
     .mobile-map-settings-trigger {
       right: 16px;
       top: 67px;
@@ -3279,6 +3313,15 @@ button.step {
 
     .mobile-map-settings-trigger {
       display: inline-flex;
+    }
+
+    /* As on the search/results screens, zoom buttons hide while the bottom
+       panel is open (geolocate stays). Must follow the display: block above. */
+    &.mobile-nearby--expanded {
+      .maplibregl-ctrl-zoom-in,
+      .maplibregl-ctrl-zoom-out {
+        display: none;
+      }
     }
   }
 }

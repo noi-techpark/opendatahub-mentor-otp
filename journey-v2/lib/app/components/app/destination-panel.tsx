@@ -113,7 +113,7 @@ class DestinationPanel extends Component<Props> {
                 <LocationField
                   inputPlaceholder={intl.formatMessage({
                     id: 'components.MobileTripFields.origin',
-                    defaultMessage: 'Your position'
+                    defaultMessage: 'Where do you want to start from?'
                   })}
                   isRequired
                   LocationIconComponent={LocationFieldIcon}

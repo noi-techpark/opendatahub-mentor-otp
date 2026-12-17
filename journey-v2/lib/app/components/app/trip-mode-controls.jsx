@@ -74,9 +74,11 @@ export default function TripModeControls({ showAccessibility = false }) {
                 mode={button.iconName || button.key}
               />
               <span>
+                {/* The translated labels live under otpUi.ModeSelector, the
+                    namespace of the stock MetroModeSelector this replaces. */}
                 {intl.formatMessage({
                   defaultMessage: button.label || button.key,
-                  id: `components.ModeSelector.labels.${button.key}`
+                  id: `otpUi.ModeSelector.labels.${button.key}`
                 })}
               </span>
             </label>

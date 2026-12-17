@@ -50,6 +50,8 @@ const messages = {
   duration: 'Travel time',
   edit: 'Edit trip',
   leaveNow: 'Leave now',
+  modeCar: 'Car',
+  modeTaxi: 'Taxi',
   modes: 'Filter by transport',
   options: 'Trip options',
   sort: 'Sort routes',
@@ -66,6 +68,13 @@ const sortLabels = {
   DEPARTURETIME: 'sortDeparture',
   ARRIVALTIME: 'sortArrival',
   DURATION: 'sortDuration'
+}
+
+// Leg modes whose mode-selector label would be wrong here: "car" there means
+// car rental, while a car leg in a result is any car; "taxi" has no label there.
+const modeLabels = {
+  car: 'modeCar',
+  taxi: 'modeTaxi'
 }
 
 function formatResult(intl, name, values) {
@@ -315,10 +324,12 @@ export default function TripSearchResults({ mobile = false }) {
               type="button"
             >
               <ModeIcon mode={mode} />
-              {intl.formatMessage({
-                defaultMessage: label,
-                id: `components.ModeSelector.labels.${mode}`
-              })}
+              {modeLabels[mode]
+                ? text(modeLabels[mode])
+                : intl.formatMessage({
+                    defaultMessage: label,
+                    id: `otpUi.ModeSelector.labels.${mode}`
+                  })}
             </button>
           )
         })}

@@ -180,9 +180,11 @@ export default function MobileMapSettings({
             !available.onDemand
           )}
           {toggle('disruptions', false, undefined, true)}
-          {toggle('realtime', settings.realtime, (value) =>
-            settings.update('realtime', value)
-          )}
+          {/* Switched off for now, like private hire and disruptions above:
+              realtime and nearby POI stay visible but greyed out, and so do
+              their chips, which follow settings.realtime / settings.nearbyPoi
+              (both false by default). The map layers are left in place. */}
+          {toggle('realtime', false, undefined, true)}
           <div className="mobile-map-settings-chips">
             {modes.map((mode) => (
               <button
@@ -195,15 +197,15 @@ export default function MobileMapSettings({
                 type="button"
               >
                 <TransportModeIcon height={20} mode={mode} width={20} />
+                {/* Same labels as the mode selector, kept under otpUi.ModeSelector. */}
                 {intl.formatMessage({
-                  id: `components.ModeSelector.labels.${mode}`,
+                  id: `otpUi.ModeSelector.labels.${mode}`,
                   defaultMessage: mode
                 })}
               </button>
             ))}
           </div>
-          {toggle('nearbyPoi', available.nearbyPoi && settings.nearbyPoi, (value) =>
-            settings.update('nearbyPoi', value), !available.nearbyPoi)}
+          {toggle('nearbyPoi', false, undefined, true)}
           <div className="mobile-map-settings-chips">
             {Object.entries(poiIcons).map(([category, Icon]) => (
               <button

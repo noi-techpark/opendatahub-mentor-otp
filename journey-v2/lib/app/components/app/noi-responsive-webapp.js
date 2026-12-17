@@ -296,6 +296,9 @@ class NoiResponsiveWebapp extends Component {
               (mainPanelContent == null ||
                 mainPanelContent === MainPanelContent.STOP_VIEWER) ? (
               <MobileContainer>
+                {/* No navigation bar on this screen, and the burger lives in
+                    it elsewhere: render it here so the menu stays reachable. */}
+                <AppMenu />
                 <main className="mobile-stop-screen">
                   <DesktopStopViewer />
                 </main>

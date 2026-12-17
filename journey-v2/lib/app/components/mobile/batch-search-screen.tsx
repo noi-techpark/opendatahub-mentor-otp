@@ -9,10 +9,24 @@ import LocationField from '@otp-react-redux/lib/components/form/connected-locati
 import MobileContainer from '@otp-react-redux/lib/components/mobile/container'
 
 import { ChevronDoubleDown, ChevronDoubleUp } from '../../icons/nav'
-import LocationFieldIcon from '../app/location-field-icon'
+import NearbyIcon from '../../icons/nav/NearbyIcon'
 import TripFormControls from '../app/trip-form-controls'
 import DefaultMap from '../map/default-map'
 import MobileNavigationBar from './navigation-bar'
+
+/**
+ * Mobile only: the origin field takes the 24px position icon of the nearby
+ * view's "Where do you want to search?" field, and the destination takes the
+ * matching 24px pin (same outline weight and filled dot), so the two icons
+ * look alike. Desktop keeps LocationFieldIcon.
+ */
+function MobileLocationFieldIcon({ locationType }: { locationType: string }) {
+  return locationType === 'from' ? (
+    <NearbyIcon name="position" size={24} />
+  ) : (
+    <NearbyIcon name="destination" size={24} />
+  )
+}
 
 interface Props {
   intl: IntlShape
@@ -76,7 +90,12 @@ class BatchSearchScreen extends Component<Props> {
             id: 'components.BatchSearchScreen.header'
           })}
         />
-        <main className={expanded || this.props.initiallyExpanded !== false ? "mobile-trip-in-progress" : undefined} tabIndex={-1}>
+        {/* mobile-trip-in-progress hides the map logo, so it follows the panel:
+            with the panel collapsed by the chevron the logo shows again. */}
+        <main
+          className={expanded ? 'mobile-trip-in-progress' : undefined}
+          tabIndex={-1}
+        >
           <div
             className={`batch-search-settings mobile-trip-form${expanded ? ' mobile-trip-form--expanded' : ''}`}
             onFocusCapture={this.expandForSearch}
@@ -96,10 +115,10 @@ class BatchSearchScreen extends Component<Props> {
             <LocationField
               inputPlaceholder={intl.formatMessage({
                 id: 'components.MobileTripFields.origin',
-                defaultMessage: 'Your position'
+                defaultMessage: 'Where do you want to start from?'
               })}
               isRequired
-              LocationIconComponent={LocationFieldIcon}
+              LocationIconComponent={MobileLocationFieldIcon}
               locationType="from"
               selfValidate={planTripClicked}
               showClearButton={false}
@@ -110,7 +129,7 @@ class BatchSearchScreen extends Component<Props> {
                 defaultMessage: 'Where are we going?'
               })}
               isRequired
-              LocationIconComponent={LocationFieldIcon}
+              LocationIconComponent={MobileLocationFieldIcon}
               locationType="to"
               selfValidate={planTripClicked}
               showClearButton={false}
@@ -119,6 +138,10 @@ class BatchSearchScreen extends Component<Props> {
           </div>
           <div className="batch-search-map" onPointerDownCapture={this.closeSuggestions}>
             <DefaultMap />
+            {/* Open Data Hub logo over the map's top left corner, as the Figma
+                "Header Top Left". Only on the search screen, not in DefaultMap,
+                so the results map doesn't get it. Styled in index.scss. */}
+            <div aria-hidden className="map-logo" />
           </div>
         </main>
       </MobileContainer>
