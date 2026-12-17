@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: MIT
+
 import getGeocoder from '@opentripplanner/geocoder'
 import { ChevronLeft, MapMarkerAlt, Times } from '@styled-icons/fa-solid'
 import { Star } from '@styled-icons/fa-regular/Star'

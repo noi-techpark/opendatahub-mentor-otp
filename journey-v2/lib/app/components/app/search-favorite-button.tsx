@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: MIT
+
 import { Star as EmptyStar } from '@styled-icons/fa-regular/Star'
 import { Star as FilledStar } from '@styled-icons/fa-solid/Star'
 import React, { useContext } from 'react'

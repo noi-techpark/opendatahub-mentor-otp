@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: MIT
+
 import React, { useContext, useEffect } from 'react'
 import { useSelector } from 'react-redux'
 import { Popup, useMap } from 'react-map-gl'

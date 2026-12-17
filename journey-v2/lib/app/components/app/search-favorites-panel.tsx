@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: MIT
+
 import { ChevronLeft, Times } from '@styled-icons/fa-solid'
 import { Star as EmptyStar } from '@styled-icons/fa-regular/Star'
 import { Star } from '@styled-icons/fa-solid/Star'

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: NOI Techpark <digital@noi.bz.it>
+//
+// SPDX-License-Identifier: MIT
+
 import React, { createContext, useRef, useState } from 'react'
 
 export type FavoritePlace = {
