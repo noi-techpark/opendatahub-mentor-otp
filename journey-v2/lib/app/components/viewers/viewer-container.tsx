@@ -11,9 +11,9 @@ import { MainPanelContent } from '@otp-react-redux/lib/actions/ui-constants'
 import NoiNearbyView from './nearby/noi-nearby-view'
 import PatternViewer from '@otp-react-redux/lib/components/viewers/pattern-viewer'
 import RouteViewer from '@otp-react-redux/lib/components/viewers/route-viewer'
-import StopScheduleViewer from '@otp-react-redux/lib/components/viewers/stop-schedule-viewer'
 import TripViewer from '@otp-react-redux/lib/components/viewers/trip-viewer'
 import PoiViewer from '../poi-viewer'
+import DesktopStopViewer from './desktop-stop-viewer'
 
 interface Props extends HTMLAttributes<HTMLDivElement> {
   isViewingStop: boolean
@@ -40,7 +40,7 @@ const ViewerContainer = ({
     default:
       // check for stop viewer
       if (isViewingStop) {
-        return <StopScheduleViewer hideBackButton />
+        return <DesktopStopViewer />
       }
 
       // otherwise, return default content

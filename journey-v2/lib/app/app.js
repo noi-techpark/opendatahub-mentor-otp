@@ -19,7 +19,10 @@ import { Utensils } from '@styled-icons/fa-solid/Utensils'
 
 import Bugsnag from '@bugsnag/js'
 import BugsnagPluginReact from '@bugsnag/plugin-react'
-import React from 'react'
+import React, { useContext, useMemo } from 'react'
+import { GeocodedOptionActionContext } from '@opentripplanner/location-field'
+import SearchFavoriteButton from './components/app/search-favorite-button'
+import { favoriteFromSearchFeature, SearchFavoritesContext, SearchFavoritesProvider } from './context/search-favorites-context'
 import { JourneyPreferencesProvider } from './context/journey-preferences-context'
 
 
@@ -213,11 +216,35 @@ const components = {
   DefaultMap: DefaultMap
 }
 
+function SearchFavoriteOptions({ children }) {
+  const { favorites } = useContext(SearchFavoritesContext)
+  const options = useMemo(() => ({
+    favorites,
+    getFeatureKey: (feature, title) => favoriteFromSearchFeature(feature, title)?.key,
+    renderFavoriteIcon: () => <Clock aria-hidden="true" size={16} />,
+    renderAction: (place) => <SearchFavoriteButton place={place} />,
+    renderFeatureAction: (feature, title) => {
+      const place = favoriteFromSearchFeature(feature, title)
+      return place ? <SearchFavoriteButton place={place} /> : null
+    }
+  }), [favorites])
+
+  return (
+    <GeocodedOptionActionContext.Provider value={options}>
+      {children}
+    </GeocodedOptionActionContext.Provider>
+  )
+}
+
 const Webapp = () => (
   <ErrorBoundary>
-    <JourneyPreferencesProvider>
-      <NoiResponsiveWebapp components={{ ...components, ...jsConfig }} />
-    </JourneyPreferencesProvider>
+    <SearchFavoritesProvider>
+      <SearchFavoriteOptions>
+        <JourneyPreferencesProvider>
+          <NoiResponsiveWebapp components={{ ...components, ...jsConfig }} />
+        </JourneyPreferencesProvider>
+      </SearchFavoriteOptions>
+    </SearchFavoritesProvider>
   </ErrorBoundary>
 )
 

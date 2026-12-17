@@ -5,6 +5,7 @@
 import React, { createContext, useState } from 'react'
 
 const storageKey = 'journeyPreferences'
+export const technicalCookiesKey = 'technicalCookiesAllowed'
 
 function readOnDemandPreference() {
   try {

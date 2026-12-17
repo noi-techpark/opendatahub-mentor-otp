@@ -17,7 +17,7 @@ import {
 } from '@floating-ui/react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '@styled-icons/fa-solid'
 // Calendar icon of the Figma design, replacing fa-solid CalendarAlt.
-import { Calendar } from '../../icons/nav'
+import { Calendar, Edit } from '../../icons/nav'
 import { addDays, addMonths, format, getDay, getDaysInMonth, isValid, parseISO, startOfMonth } from 'date-fns'
 import { formatInTimeZone } from 'date-fns-tz'
 import React, { useState } from 'react'
@@ -47,12 +47,13 @@ const asTwoDigits = (value: number) => String(value).padStart(2, '0')
 const dayNumber = (date: Date) => format(date, 'yyyy-MM-dd')
 const isTimePart = (value: string, limit: number) => /^\d{1,2}$/.test(value) && Number(value) < limit
 
-export default function TripCalendar() {
+export default function TripCalendar({ triggerLabel, onOpen }: { triggerLabel?: string; onOpen?: () => void } = {}) {
   const intl = useIntl()
   const dispatch = useDispatch<ThunkDispatch<AppReduxState, unknown, AnyAction>>()
   const { date, departArrive, time } = useSelector((state: DateTimeState) => state.otp.currentQuery)
   const timeZone = useSelector((state: AppReduxState) => state.otp.config.homeTimezone)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [modeOpen, setModeOpen] = useState(false)
   const message = (key: string) => intl.formatMessage({ id: `components.TripCalendar.${key}` })
   const now = new Date()
   const localDate = timeZone ? formatInTimeZone(now, timeZone, 'yyyy-MM-dd') : dayNumber(now)
@@ -70,9 +71,11 @@ export default function TripCalendar() {
     open: Boolean(draft),
     onOpenChange(open) {
       if (!open) {
+        setModeOpen(false)
         setDraft(null)
         return
       }
+      onOpen?.()
       const date = parseISO(selectedDate)
       const [hour, minute] = selectedTime.split(':')
       const mode = departArrive === 'ARRIVE' || departArrive === 'DEPART' ? departArrive : 'NOW'
@@ -88,7 +91,7 @@ export default function TripCalendar() {
       size({
         padding: 8,
         apply({ availableWidth, elements, rects }) {
-          elements.floating.style.width = `${Math.min(rects.reference.width, availableWidth)}px`
+          elements.floating.style.width = `${Math.min(Math.max(rects.reference.width, 320), 360, availableWidth)}px`
         }
       })
     ]
@@ -106,6 +109,7 @@ export default function TripCalendar() {
       time: draft.mode === 'NOW' ? localTime : `${asTwoDigits(Number(draft.hour))}:${asTwoDigits(Number(draft.minute))}`,
       departArrive: draft.mode
     }))
+    setModeOpen(false)
     setDraft(null)
   }
 
@@ -123,12 +127,15 @@ export default function TripCalendar() {
     <div className="trip-form-calendar">
       <button
         type="button"
-        className="trip-calendar-trigger"
+        className={triggerLabel ? 'trip-results-edit' : 'trip-calendar-trigger'}
         ref={refs.setReference}
         {...getReferenceProps()}
       >
-        <Calendar aria-hidden="true" />
-        {summaryDate}, {selectedTime}
+        {triggerLabel ? (
+          <>{triggerLabel} <Edit aria-hidden="true" /></>
+        ) : (
+          <><Calendar aria-hidden="true" />{summaryDate}, {selectedTime}</>
+        )}
       </button>
       {draft && calendarStart && (
         <FloatingPortal>
@@ -140,16 +147,35 @@ export default function TripCalendar() {
               aria-label={message('dateTime')}
               {...getFloatingProps()}
             >
-              <select
-                className="trip-calendar__mode"
-                aria-label={message('dateTime')}
-                value={draft.mode}
-                onChange={(event) => setDraft({ ...draft, mode: event.target.value as DepartureMode })}
-              >
-                <option value="NOW">{intl.formatMessage({ id: 'otpUi.DateTimeSelector.now' })}</option>
-                <option value="DEPART">{intl.formatMessage({ id: 'otpUi.DateTimeSelector.depart' })}</option>
-                <option value="ARRIVE">{intl.formatMessage({ id: 'otpUi.DateTimeSelector.arrive' })}</option>
-              </select>
+              <div className="trip-calendar__mode-menu">
+                <button
+                  type="button"
+                  className="trip-calendar__mode"
+                  aria-expanded={modeOpen}
+                  aria-controls="trip-calendar-mode-options"
+                  onClick={() => setModeOpen(!modeOpen)}
+                >
+                  {intl.formatMessage({ id: `otpUi.DateTimeSelector.${draft.mode === 'NOW' ? 'now' : draft.mode === 'DEPART' ? 'depart' : 'arrive'}` })}
+                  {modeOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                </button>
+                {modeOpen && (
+                  <div className="trip-sort-options trip-calendar__mode-options" id="trip-calendar-mode-options">
+                    {(['NOW', 'DEPART', 'ARRIVE'] as DepartureMode[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={draft.mode === mode}
+                        onClick={() => {
+                          setDraft({ ...draft, mode })
+                          setModeOpen(false)
+                        }}
+                      >
+                        {intl.formatMessage({ id: `otpUi.DateTimeSelector.${mode === 'NOW' ? 'now' : mode === 'DEPART' ? 'depart' : 'arrive'}` })}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <header className="trip-calendar__month">
                 <button type="button" aria-label={message('previousMonth')} onClick={() => setDraft({ ...draft, month: addMonths(draft.month, -1) })}>
                   <ChevronLeft size={14} aria-hidden="true" />

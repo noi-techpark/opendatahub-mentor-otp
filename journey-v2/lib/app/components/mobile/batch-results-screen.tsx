@@ -14,6 +14,7 @@ import React, { useEffect, useState } from 'react'
 import VendorBatchResultsScreen from '@otp-react-redux/lib/components/mobile/batch-results-screen'
 
 import { ChevronDoubleDown, ChevronDoubleUp } from '../../icons/nav'
+import AppMenu from '../app/app-menu'
 import DefaultMap from '../map/default-map'
 import TripSearchLoading from '../app/trip-search-loading'
 import TripSearchResults, {
@@ -38,10 +39,16 @@ function MobileTripSearchPanel({
 
   return (
     <MobileContainer>
+      {/* No navigation bar on this screen, and the burger lives in it
+          elsewhere: render it here so the menu stays reachable. */}
+      <AppMenu />
       <main className="mobile-trip-search-loading">
         <div className="batch-search-map">
           <DefaultMap />
           {!pending && <TripResultsMapSummary />}
+          {/* Open Data Hub logo over the map's top left corner, as on the
+              search screen. index.scss hides it while the panel is open. */}
+          <div aria-hidden className="map-logo" />
         </div>
         <div className="mobile-trip-search-loading-panel">
           <button

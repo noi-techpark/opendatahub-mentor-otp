@@ -36,6 +36,8 @@ import { getDefaultLocale } from '@otp-react-redux/lib/util/i18n'
 import BeforeSignInScreen from '@otp-react-redux/lib/components/user/before-signin-screen'
 import Map from '../map/map'
 import MobileMain from '@otp-react-redux/lib/components/mobile/main'
+import MobileContainer from '@otp-react-redux/lib/components/mobile/container'
+import DesktopStopViewer from '../viewers/desktop-stop-viewer'
 import printRoutes from '@otp-react-redux/lib/util/webapp-print-routes'
 import webAppRoutes from '@otp-react-redux/lib/util/webapp-routes'
 import withLoggedInUserSupport from '@otp-react-redux/lib/components/user/with-logged-in-user-support'
@@ -45,6 +47,8 @@ import PopupWrapper from '@otp-react-redux/lib/components/app/popup'
 import SessionTimeout from '@otp-react-redux/lib/components/app/session-timeout'
 
 import PlanningObserver from './planning-observer'
+import { MobileMapSettingsProvider } from '../map/mobile-map-settings'
+import NearbyScreen from '../mobile/nearby-screen'
 import { TripResultsMapSummary } from './trip-search-results'
 import ViewSwitcher from './view-switcher'
 import {
@@ -54,6 +58,7 @@ import {
 import OnboardingFlow from '../onboarding/OnboardingFlow'
 import AppMenu from './app-menu'
 import logo from '../../../../branding/opendatahub/map-logo.svg'
+import { technicalCookiesKey } from '../../context/journey-preferences-context'
 
 const { isMobile } = coreUtils.ui
 
@@ -227,7 +232,7 @@ class NoiResponsiveWebapp extends Component {
     if (setPopupContent) setPopupContent(null)
   }
 
-  renderDesktopView = () => {
+  renderDesktopView = (nearbyPanel, nearbyMapContent) => {
     const { isViewingStop, mainPanelContent, popupContent, sessionTimeoutSeconds } = this.props
     const { MainControls, MainPanel, MapWindows } = this.context
 
@@ -248,13 +253,15 @@ class NoiResponsiveWebapp extends Component {
             </header>
             <ViewSwitcher />
             <main tabIndex={-1}>
-              <MainPanel />
+              {nearbyPanel || <MainPanel />}
             </main>
           </div>
           <div className="desktop-planner__map">
             {MainControls && <MainControls />}
             {MapWindows && <MapWindows />}
-            <Map />
+            <MobileMapSettingsProvider desktop>
+              <Map mapContent={nearbyMapContent} />
+            </MobileMapSettingsProvider>
             {!mainPanelContent && !isViewingStop && <TripResultsMapSummary />}
           </div>
           {sessionTimeoutSeconds && <SessionTimeout />}
@@ -282,7 +289,24 @@ class NoiResponsiveWebapp extends Component {
         <>
           <PopupWrapper content={popupContent} hideModal={this._hidePopup} />
           <PlanningObserver />
-          <MobileMain />
+          <MobileMapSettingsProvider>
+            {mainPanelContent === MainPanelContent.NEARBY_VIEW ? (
+              <NearbyScreen />
+            ) : isViewingStop &&
+              (mainPanelContent == null ||
+                mainPanelContent === MainPanelContent.STOP_VIEWER) ? (
+              <MobileContainer>
+                {/* No navigation bar on this screen, and the burger lives in
+                    it elsewhere: render it here so the menu stays reachable. */}
+                <AppMenu />
+                <main className="mobile-stop-screen">
+                  <DesktopStopViewer />
+                </main>
+              </MobileContainer>
+            ) : (
+              <MobileMain />
+            )}
+          </MobileMapSettingsProvider>
           {showViewSwitcher && (
             <div className="mobile-view-switcher">
               <ViewSwitcher />
@@ -294,7 +318,11 @@ class NoiResponsiveWebapp extends Component {
   }
 
   render() {
-    return isMobile() ? this.renderMobileView() : this.renderDesktopView()
+    if (isMobile()) return this.renderMobileView()
+    if (this.props.mainPanelContent === MainPanelContent.NEARBY_VIEW) {
+      return <NearbyScreen renderDesktop={this.renderDesktopView} />
+    }
+    return this.renderDesktopView()
   }
 }
 
@@ -450,7 +478,8 @@ class RouterWrapperWithAuth0 extends Component {
                       <OnboardingFlow
                         onLanguageConfirm={this.props.setLocale}
                         onPosition={(position) => this.props.receivedPositionResponse({ position })}
-                        onComplete={(locationAllowed) => {
+                        onComplete={(locationAllowed, technicalCookiesAllowed) => {
+                          window.localStorage.setItem(technicalCookiesKey, String(technicalCookiesAllowed))
                           window.localStorage.setItem(onboardingLocationAllowedKey, String(locationAllowed))
                           window.localStorage.setItem(onboardingCompletedKey, 'true')
                           history.replace({ pathname: '/', search: location.search })
@@ -461,7 +490,7 @@ class RouterWrapperWithAuth0 extends Component {
                               content={popupContent}
                               hideModal={() => setPopupContent(null)}
                             />
-                            <AppMenu />
+                            <AppMenu stayOnCurrentMap />
                             <components.Map />
                           </>
                         )}

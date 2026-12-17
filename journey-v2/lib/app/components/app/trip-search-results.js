@@ -8,7 +8,11 @@ import { useIntl } from 'react-intl'
 import { useDispatch, useSelector } from 'react-redux'
 import React, { useEffect, useState } from 'react'
 
-import { clearActiveSearch, resetForm } from '@otp-react-redux/lib/actions/form'
+import {
+  clearActiveSearch,
+  resetForm,
+  updateQueryTimeIfLeavingNow
+} from '@otp-react-redux/lib/actions/form'
 import {
   setActiveItinerary,
   setActiveLeg
@@ -26,8 +30,13 @@ import {
   sortItineraries
 } from '@otp-react-redux/lib/util/state'
 
-import { Edit } from '../../icons/nav'
+import { routingQuery } from '@otp-react-redux/lib/actions/api'
+import { RoutingQueryCallResult } from '@otp-react-redux/lib/actions/api-constants'
+import TripCalendar from './trip-calendar'
+import OptionDropdown from './option-dropdown'
+import TripModeControls from './trip-mode-controls'
 import TransportModeIcon from '../../icons/transport-mode-icon'
+import metricIcons from '../../icons/trip-metrics.json'
 import NextFlightSuggestion from './next-flight-suggestion'
 import TripDetail, { getTripOptionKey } from './trip-detail'
 
@@ -41,6 +50,8 @@ const messages = {
   duration: 'Travel time',
   edit: 'Edit trip',
   leaveNow: 'Leave now',
+  modeCar: 'Car',
+  modeTaxi: 'Taxi',
   modes: 'Filter by transport',
   options: 'Trip options',
   sort: 'Sort routes',
@@ -57,6 +68,13 @@ const sortLabels = {
   DEPARTURETIME: 'sortDeparture',
   ARRIVALTIME: 'sortArrival',
   DURATION: 'sortDuration'
+}
+
+// Leg modes whose mode-selector label would be wrong here: "car" there means
+// car rental, while a car leg in a result is any car; "taxi" has no label there.
+const modeLabels = {
+  car: 'modeCar',
+  taxi: 'modeTaxi'
 }
 
 function formatResult(intl, name, values) {
@@ -96,6 +114,14 @@ function ModeIcon({ mode }) {
   )
 }
 
+function MetricIcon({ name }) {
+  return (
+    <svg aria-hidden="true" height="13" viewBox="0 0 13 13" width="13">
+      <path d={metricIcons[name]} fill="currentColor" fillRule="evenodd" />
+    </svg>
+  )
+}
+
 function formatCarbon(intl, itinerary, config) {
   const emissions = coreUtils.itinerary.calculateEmissions(
     itinerary,
@@ -124,7 +150,10 @@ export function TripResultsMapSummary() {
           includeSeconds={false}
         />
       </span>
-      <span>{formatCarbon(intl, itinerary, config)}</span>
+      <span className="trip-results-metric">
+        <MetricIcon name="carbon" />
+        {formatCarbon(intl, itinerary, config)}
+      </span>
     </div>
   )
 }
@@ -136,6 +165,7 @@ export default function TripSearchResults({ mobile = false }) {
   const itineraries = useSelector(getActiveItineraries)
   const config = useSelector((state) => state.otp.config)
   const [filters, setFilters] = useState([])
+  const [editing, setEditing] = useState(false)
   const [sort, setSort] = useState('BEST')
   const searchId = useSelector((state) => state.otp.activeSearchId)
   const [detailedIndex, setDetailedIndex] = useState(() => {
@@ -229,27 +259,48 @@ export default function TripSearchResults({ mobile = false }) {
         </button>
         <div>
           <div className="trip-results-route">{route}</div>
-          <button className="trip-results-edit" onClick={edit} type="button">
-            {/* Pencil with underline from the design (was the ✎ character). */}
-            {schedule} <Edit aria-hidden="true" />
-            <span className="sr-only"> {text('edit')}</span>
+          <TripCalendar
+            onOpen={() => setEditing(true)}
+            triggerLabel={schedule}
+          />
+        </div>
+        <OptionDropdown
+          icon={<SortAmountDown aria-hidden="true" size={18} />}
+          iconOnly
+          label={text('sort')}
+          onChange={setSort}
+          options={Object.entries(sortLabels).map(([value, label]) => ({
+            value,
+            label: text(label)
+          }))}
+          triggerClassName="trip-results-sort"
+          value={sort}
+        />
+      </div>
+      {editing && (
+        <div className="trip-form-controls trip-results-editor">
+          <TripModeControls showAccessibility />
+          <button
+            className="trip-results-run-search"
+            onClick={() => {
+              dispatch(updateQueryTimeIfLeavingNow())
+              if (
+                dispatch(routingQuery()) ===
+                RoutingQueryCallResult.INVALID_MODE_SELECTION
+              ) {
+                window.alert(
+                  intl.formatMessage({
+                    id: 'components.BatchSettings.invalidModeSelection'
+                  })
+                )
+              }
+            }}
+            type="button"
+          >
+            {intl.formatMessage({ id: 'components.DesktopTrip.search' })}
           </button>
         </div>
-        <label className="trip-results-sort">
-          <SortAmountDown aria-hidden="true" size={18} />
-          <select
-            aria-label={text('sort')}
-            onChange={(event) => setSort(event.target.value)}
-            value={sort}
-          >
-            {Object.entries(sortLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {text(label)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      )}
       <div
         aria-label={text('modes')}
         className="trip-results-modes"
@@ -273,10 +324,12 @@ export default function TripSearchResults({ mobile = false }) {
               type="button"
             >
               <ModeIcon mode={mode} />
-              {intl.formatMessage({
-                defaultMessage: label,
-                id: `components.ModeSelector.labels.${mode}`
-              })}
+              {modeLabels[mode]
+                ? text(modeLabels[mode])
+                : intl.formatMessage({
+                    defaultMessage: label,
+                    id: `otpUi.ModeSelector.labels.${mode}`
+                  })}
             </button>
           )
         })}
@@ -289,8 +342,21 @@ export default function TripSearchResults({ mobile = false }) {
             (sum, leg) => sum + (leg.intermediateStops?.length || 0),
             0
           )
+          const transitLegs = legs.filter((leg) => leg.transitLeg)
+          const hasStopCount =
+            transitLegs.length > 0 &&
+            transitLegs.every((leg) => Array.isArray(leg.intermediateStops))
           const { caloriesBurned } =
             coreUtils.itinerary.calculatePhysicalActivity(itinerary)
+          // Category and number of the trains taken ("REG 17104", #328),
+          // as in the trip detail.
+          const trains = legs
+            .filter((leg) => leg.mode === 'RAIL' && leg.trip?.tripShortName)
+            .map((leg) =>
+              [leg.routeShortName, leg.trip.tripShortName]
+                .filter(Boolean)
+                .join(' ')
+            )
           return (
             <li
               className={index === selectedIndex ? 'is-selected' : undefined}
@@ -324,17 +390,35 @@ export default function TripSearchResults({ mobile = false }) {
                     </span>
                   </span>
                   <span className="trip-results-option-column">
-                    {stops > 0 && (
-                      <span>{text('stops', { count: stops })}</span>
+                    {trains.length > 0 && (
+                      <span className="trip-results-metric">
+                        <TransportModeIcon
+                          aria-hidden="true"
+                          height={13}
+                          mode="rail"
+                          width={13}
+                        />
+                        {trains.join(' · ')}
+                      </span>
+                    )}
+                    {hasStopCount && (
+                      <span className="trip-results-metric">
+                        <MetricIcon name="stops" />
+                        {text('stops', { count: stops })}
+                      </span>
                     )}
                     {caloriesBurned > 0 && (
-                      <span>
+                      <span className="trip-results-metric">
+                        <MetricIcon name="calories" />
                         {text('calories', {
                           count: Math.round(caloriesBurned)
                         })}
                       </span>
                     )}
-                    <span>{formatCarbon(intl, itinerary, config.co2)}</span>
+                    <span className="trip-results-metric">
+                      <MetricIcon name="carbon" />
+                      {formatCarbon(intl, itinerary, config.co2)}
+                    </span>
                   </span>
                 </span>
               </button>

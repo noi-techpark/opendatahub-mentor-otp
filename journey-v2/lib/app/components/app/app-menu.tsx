@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ChevronLeft, Times } from '@styled-icons/fa-solid'
+import coreUtils from '@opentripplanner/core-utils'
 import { connect } from 'react-redux'
 import { Envelope } from '@styled-icons/fa-regular/Envelope'
 import { ExternalLinkSquareAlt } from '@styled-icons/fa-solid/ExternalLinkSquareAlt'
@@ -15,7 +16,9 @@ import type { WrappedComponentProps } from 'react-intl'
 
 import * as callTakerActions from '@otp-react-redux/lib/actions/call-taker'
 import * as fieldTripActions from '@otp-react-redux/lib/actions/field-trip'
+import * as mapActions from '@otp-react-redux/lib/actions/map'
 import * as uiActions from '@otp-react-redux/lib/actions/ui'
+import { MobileScreens } from '@otp-react-redux/lib/actions/ui-constants'
 import { AppMenuItemConfig, LanguageConfig } from '@otp-react-redux/lib/util/config-types'
 import { AppReduxState } from '@otp-react-redux/lib/util/state-types'
 import { ComponentContext } from '@otp-react-redux/lib/util/contexts'
@@ -25,6 +28,7 @@ import { isModuleEnabled, Modules } from '@otp-react-redux/lib/util/config'
 import AppMenuItem from '@otp-react-redux/lib/components/app/app-menu-item'
 import PopupTriggerText from '@otp-react-redux/lib/components/app/popup-trigger-text'
 import logo from '../../../../branding/opendatahub/map-logo.svg'
+import SearchFavoritesPanel from './search-favorites-panel'
 import UserPreferencesPanel from './user-preferences-panel'
 
 const menuLanguages = [
@@ -49,6 +53,7 @@ type MenuItem = {
 
 type AppMenuProps = {
   activeLocale: string
+  clearMapPopupLocation: () => void
   callTakerEnabled?: boolean
   extraMenuItems?: AppMenuItemConfig[]
   fieldTripEnabled?: boolean
@@ -59,6 +64,9 @@ type AppMenuProps = {
   resetAndToggleCallHistory?: () => void
   resetAndToggleFieldTrips?: () => void
   setLocale: (locale: string) => void
+  setMainPanelContent: (panel: null) => void
+  setMobileScreen: (screen: number) => void
+  stayOnCurrentMap?: boolean
   setPopupContent: (url: string) => void
   startOverFromInitialUrl: () => void
   toggleMailables: () => void
@@ -66,7 +74,7 @@ type AppMenuProps = {
 }
 type AppMenuState = {
   isPaneOpen: boolean
-  view: 'menu' | 'language' | 'preferences'
+  view: 'menu' | 'favorites' | 'language' | 'preferences'
 }
 
 /**
@@ -106,6 +114,16 @@ class AppMenu extends Component<
   }
 
   _closePane = () => this.setState({ isPaneOpen: false, view: 'menu' })
+
+  _showFavorite = () => {
+    const { clearMapPopupLocation, setMainPanelContent, setMobileScreen, stayOnCurrentMap } = this.props
+    clearMapPopupLocation()
+    this._closePane()
+    if (!stayOnCurrentMap) {
+      setMainPanelContent(null)
+      if (coreUtils.ui.isMobile()) setMobileScreen(MobileScreens.WELCOME_SCREEN)
+    }
+  }
 
   _openView = (view: AppMenuState['view']) => {
     this.setState({ view }, () => {
@@ -182,6 +200,7 @@ class AppMenu extends Component<
     } = this.props
     const { isPaneOpen, view } = this.state
     const message = (key: string) => intl.formatMessage({ id: `components.JourneyMenu.${key}` })
+    const favoritesTitle = intl.formatMessage({ id: 'components.SearchFavorites.title' })
     const languageTitle = message('language')
     const availableMenuLanguages = menuLanguages.filter(({ locale }) => languageOptions?.[locale])
     const infoItems = [
@@ -222,100 +241,108 @@ class AppMenu extends Component<
           <Bar className="menu-line bottom" />
         </button>
         <SlidingPane
-          className="journey-menu-pane"
+          className={view === 'favorites' ? 'journey-menu-pane app-menu-favorites-pane' : 'journey-menu-pane'}
           from="left"
           hideHeader
           isOpen={isPaneOpen}
           onRequestClose={this._closePane}
           shouldCloseOnEsc
-          width="min(100vw, 393px)"
+          width="clamp(300px, 25.8vw, 446px)"
         >
-          <div id="app-menu">
-            <header className="journey-menu-header">
-              {view === 'menu' ? (
-                <img src={logo} width="161" height="42" alt="Journey Planner - Open Data Hub" />
-              ) : (
-                <>
-                  <button id="app-menu-section-back" type="button" onClick={this._backToMenu} aria-label={intl.formatMessage({ id: 'common.forms.back' })}>
-                    <ChevronLeft size={20} aria-hidden="true" />
-                  </button>
-                  <h2>{view === 'language' ? languageTitle : message('preferences')}</h2>
-                </>
-              )}
-              <button className="journey-menu-close" type="button" onClick={this._closePane} aria-label={intl.formatMessage({ id: 'components.AppMenu.closeMenu' })}>
-                <Times size={22} aria-hidden="true" />
-              </button>
-            </header>
-            {view === 'language' && (
-              <div className="journey-menu-languages" role="radiogroup" aria-label={languageTitle}>
-                {availableMenuLanguages.map(({ locale, label }) => (
-                  <label key={locale} lang={locale}>
-                    <input
-                      type="radio"
-                      name="journey-menu-language"
-                      value={locale}
-                      checked={activeLocale === locale}
-                      onChange={() => setLocale(locale)}
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            )}
-            {view === 'preferences' && (
-              <UserPreferencesPanel />
-            )}
-            {view === 'menu' && (
-              <nav className="app-menu journey-menu-list" aria-label={buttonLabel}>
-                <AppMenuItem onClick={this._startOver} text={message('restart')} />
-                <AppMenuItem id="app-menu-preferences" onClick={() => this._openView('preferences')} text={message('preferences')} />
-                {availableMenuLanguages.length > 0 && (
-                  <AppMenuItem id="app-menu-language" onClick={() => this._openView('language')} text={languageTitle} />
-                )}
-                <button type="button" disabled>{message('favorites')}</button>
-                {infoItems.map(({ id, href, label }) => href ? (
-                  <AppMenuItem key={id} href={href} onClick={this._closePane} text={label} />
+          {view === 'favorites' ? (
+            <SearchFavoritesPanel
+              onBack={this._backToMenu}
+              onClose={this._closePane}
+              onShowPlace={this._showFavorite}
+            />
+          ) : (
+            <div id="app-menu">
+              <header className="journey-menu-header">
+                {view === 'menu' ? (
+                  <img src={logo} width="161" height="42" alt="Journey Planner - Open Data Hub" />
                 ) : (
-                  <button key={id} type="button" disabled>{label}</button>
-                ))}
-                {popupTarget && (
-                  <AppMenuItem
-                    icon={<SvgIcon iconName={popupTarget} />}
-                    onClick={this._triggerPopup}
-                    text={<PopupTriggerText popupTarget={popupTarget} />}
-                  />
+                  <>
+                    <button id="app-menu-section-back" type="button" onClick={this._backToMenu} aria-label={intl.formatMessage({ id: 'common.forms.back' })}>
+                      <ChevronLeft size={20} aria-hidden="true" />
+                    </button>
+                    <h2>{view === 'language' ? languageTitle : message('preferences')}</h2>
+                  </>
                 )}
-                {callTakerEnabled && (
-                  <AppMenuItem
-                    icon={<History />}
-                    onClick={resetAndToggleCallHistory}
-                    text={intl.formatMessage({
-                      id: 'components.AppMenu.callHistory'
-                    })}
-                  />
-                )}
-                {fieldTripEnabled && (
-                  <AppMenuItem
-                    icon={<GraduationCap />}
-                    onClick={resetAndToggleFieldTrips}
-                    text={intl.formatMessage({
-                      id: 'components.AppMenu.fieldTrip'
-                    })}
-                  />
-                )}
-                {mailablesEnabled && (
-                  <AppMenuItem
-                    icon={<Envelope />}
-                    onClick={toggleMailables}
-                    text={intl.formatMessage({
-                      id: 'components.AppMenu.mailables'
-                    })}
-                  />
-                )}
-                {this._addExtraMenuItems(otherMenuItems)}
-              </nav>
-            )}
-          </div>
+                <button className="journey-menu-close" type="button" onClick={this._closePane} aria-label={intl.formatMessage({ id: 'components.AppMenu.closeMenu' })}>
+                  <Times size={22} aria-hidden="true" />
+                </button>
+              </header>
+              {view === 'language' && (
+                <div className="journey-menu-languages" role="radiogroup" aria-label={languageTitle}>
+                  {availableMenuLanguages.map(({ locale, label }) => (
+                    <label key={locale} lang={locale}>
+                      <input
+                        type="radio"
+                        name="journey-menu-language"
+                        value={locale}
+                        checked={activeLocale === locale}
+                        onChange={() => setLocale(locale)}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {view === 'preferences' && (
+                <UserPreferencesPanel />
+              )}
+              {view === 'menu' && (
+                <nav className="app-menu journey-menu-list" aria-label={buttonLabel}>
+                  <AppMenuItem onClick={this._startOver} text={message('restart')} />
+                  <AppMenuItem id="app-menu-preferences" onClick={() => this._openView('preferences')} text={message('preferences')} />
+                  {availableMenuLanguages.length > 0 && (
+                    <AppMenuItem id="app-menu-language" onClick={() => this._openView('language')} text={languageTitle} />
+                  )}
+                  <AppMenuItem id="app-menu-favorites" onClick={() => this._openView('favorites')} text={favoritesTitle} />
+                  {infoItems.map(({ id, href, label }) => href ? (
+                    <AppMenuItem key={id} href={href} onClick={this._closePane} text={label} />
+                  ) : (
+                    <button key={id} type="button" disabled>{label}</button>
+                  ))}
+                  {popupTarget && (
+                    <AppMenuItem
+                      icon={<SvgIcon iconName={popupTarget} />}
+                      onClick={this._triggerPopup}
+                      text={<PopupTriggerText popupTarget={popupTarget} />}
+                    />
+                  )}
+                  {callTakerEnabled && (
+                    <AppMenuItem
+                      icon={<History />}
+                      onClick={resetAndToggleCallHistory}
+                      text={intl.formatMessage({
+                        id: 'components.AppMenu.callHistory'
+                      })}
+                    />
+                  )}
+                  {fieldTripEnabled && (
+                    <AppMenuItem
+                      icon={<GraduationCap />}
+                      onClick={resetAndToggleFieldTrips}
+                      text={intl.formatMessage({
+                        id: 'components.AppMenu.fieldTrip'
+                      })}
+                    />
+                  )}
+                  {mailablesEnabled && (
+                    <AppMenuItem
+                      icon={<Envelope />}
+                      onClick={toggleMailables}
+                      text={intl.formatMessage({
+                        id: 'components.AppMenu.mailables'
+                      })}
+                    />
+                  )}
+                  {this._addExtraMenuItems(otherMenuItems)}
+                </nav>
+              )}
+            </div>
+          )}
         </SlidingPane>
       </>
     )
@@ -340,9 +367,12 @@ const mapStateToProps = (state: AppReduxState) => {
 }
 
 const mapDispatchToProps = {
+  clearMapPopupLocation: mapActions.clearMapPopupLocation,
   resetAndToggleCallHistory: callTakerActions.resetAndToggleCallHistory,
   resetAndToggleFieldTrips: fieldTripActions.resetAndToggleFieldTrips,
   setLocale: uiActions.setLocale,
+  setMainPanelContent: uiActions.setMainPanelContent,
+  setMobileScreen: uiActions.setMobileScreen,
   setPopupContent: uiActions.setPopupContent,
   startOverFromInitialUrl: uiActions.startOverFromInitialUrl,
   toggleMailables: callTakerActions.toggleMailables

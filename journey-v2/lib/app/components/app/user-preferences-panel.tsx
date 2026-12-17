@@ -2,23 +2,38 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import React, { useContext } from 'react'
+import React, { useContext, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 import { useSelector } from 'react-redux'
 
 import { AppReduxState } from '@otp-react-redux/lib/util/state-types'
 
-import { JourneyPreferencesContext } from '../../context/journey-preferences-context'
+import { JourneyPreferencesContext, technicalCookiesKey } from '../../context/journey-preferences-context'
 
 export default function UserPreferencesPanel() {
   const { onDemandServices, setOnDemandServices } = useContext(JourneyPreferencesContext)
+  const [technicalCookies, setTechnicalCookies] = useState(() => {
+    try {
+      return window.localStorage.getItem(technicalCookiesKey) !== 'false'
+    } catch {
+      return true
+    }
+  })
+  const updateTechnicalCookies = (enabled: boolean) => {
+    setTechnicalCookies(enabled)
+    try {
+      window.localStorage.setItem(technicalCookiesKey, String(enabled))
+    } catch {
+      // Keep the choice for the current session when storage is unavailable.
+    }
+  }
   const hasOnDemandLayer = useSelector((state: AppReduxState) => {
     const overlays = state.otp.config.map?.overlays as { type: string; url?: string }[] | undefined
     return Boolean(overlays?.some(({ type, url }) => type === 'taxi_noi' && url))
   })
 
   const options = [
-    { id: 'technicalCookies', checked: true },
+    { id: 'technicalCookies', checked: technicalCookies, onChange: updateTechnicalCookies },
     { id: 'weather', checked: true },
     { id: 'privateHire', checked: false },
     {

@@ -112,9 +112,11 @@
     font-size: 16px;
     font-weight: 600;
 
-    &:enabled:hover {
-      background: #fff;
-      color: #000;
+    @media (hover: hover) and (pointer: fine) {
+      &:enabled:hover {
+        background: #fff;
+        color: #000;
+      }
     }
 
     &:enabled:active {
@@ -134,6 +136,15 @@
     background: #fff;
     color: #000;
     font-size: 16px;
+    font-weight: 600;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:enabled:hover {
+        border-color: #50742f;
+        background: #edf1ea;
+        color: #50742f;
+      }
+    }
   }
 
   button:focus-visible {
@@ -163,8 +174,7 @@
 
   @media (max-height: 680px) {
     &__content {
-      align-self: start;
-      padding-bottom: 170px;
+      padding-block: 12px;
     }
   }
 }

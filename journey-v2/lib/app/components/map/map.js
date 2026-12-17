@@ -28,7 +28,7 @@ class Map extends Component {
   }
 
   render() {
-    const { activeMapillaryImage, diagramLeg, mapConfig, setMapillaryId } =
+    const { activeMapillaryImage, diagramLeg, mapConfig, mapContent, setMapillaryId } =
       this.props
 
     const showDiagram = diagramLeg
@@ -51,7 +51,7 @@ class Map extends Component {
                   i === this.state.activeViewIndex ? 'visible' : 'hidden'
               }}
             >
-              <DefaultMap />
+              <DefaultMap mapContent={mapContent} />
             </div>
           )
         })}
